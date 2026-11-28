@@ -1,0 +1,116 @@
+-- QuickMart: convenience store sales and stock system
+-- Schema for MySQL 8.0+ (11 tables)
+-- Run this first, then seed.sql, then queries.sql.
+
+DROP DATABASE IF EXISTS quickmart;
+CREATE DATABASE quickmart CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+USE quickmart;
+
+-- ---------- Entities ----------
+
+CREATE TABLE Store (
+    store_id     INT          PRIMARY KEY AUTO_INCREMENT,
+    store_name   VARCHAR(60)  NOT NULL,
+    city         VARCHAR(30)  NOT NULL,
+    district     VARCHAR(30)  NOT NULL,
+    address      VARCHAR(120) NOT NULL,
+    open_24h     BOOLEAN      NOT NULL DEFAULT TRUE
+);
+
+CREATE TABLE Employee (
+    employee_id  INT          PRIMARY KEY AUTO_INCREMENT,
+    store_id     INT          NOT NULL,
+    name         VARCHAR(60)  NOT NULL,
+    position     VARCHAR(30)  NOT NULL,            -- Cashier, Shift Lead, Store Manager
+    hired_at     DATE         NOT NULL,
+    FOREIGN KEY (store_id) REFERENCES Store(store_id)
+);
+
+CREATE TABLE Category (
+    category_id   INT         PRIMARY KEY AUTO_INCREMENT,
+    category_name VARCHAR(40) NOT NULL UNIQUE
+);
+
+CREATE TABLE Supplier (
+    supplier_id   INT          PRIMARY KEY AUTO_INCREMENT,
+    supplier_name VARCHAR(80)  NOT NULL,
+    phone         VARCHAR(20)  NOT NULL,
+    email         VARCHAR(80)  NOT NULL
+);
+
+CREATE TABLE Product (
+    product_id    INT           PRIMARY KEY AUTO_INCREMENT,
+    category_id   INT           NOT NULL,
+    supplier_id   INT           NOT NULL,
+    product_name  VARCHAR(80)   NOT NULL,
+    barcode       CHAR(13)      NOT NULL UNIQUE,
+    unit_price    DECIMAL(8,2)  NOT NULL CHECK (unit_price >= 0),
+    unit_cost     DECIMAL(8,2)  NOT NULL CHECK (unit_cost >= 0),
+    FOREIGN KEY (category_id) REFERENCES Category(category_id),
+    FOREIGN KEY (supplier_id) REFERENCES Supplier(supplier_id)
+);
+
+CREATE TABLE Member (
+    member_id  INT          PRIMARY KEY AUTO_INCREMENT,
+    name       VARCHAR(60)  NOT NULL,
+    phone      VARCHAR(20)  NOT NULL UNIQUE,
+    joined_at  DATETIME     NOT NULL
+);
+
+CREATE TABLE Sale (
+    sale_id         INT          PRIMARY KEY AUTO_INCREMENT,
+    store_id        INT          NOT NULL,
+    employee_id     INT          NOT NULL,
+    member_id       INT          NULL,             -- NULL = walk-in customer
+    sale_time       DATETIME     NOT NULL,
+    payment_method  VARCHAR(20)  NOT NULL,         -- Cash, EasyCard, Credit Card, LINE Pay
+    FOREIGN KEY (store_id)    REFERENCES Store(store_id),
+    FOREIGN KEY (employee_id) REFERENCES Employee(employee_id),
+    FOREIGN KEY (member_id)   REFERENCES Member(member_id),
+    INDEX idx_sale_time (sale_time)
+);
+
+CREATE TABLE Restock_Order (
+    restock_id   INT          PRIMARY KEY AUTO_INCREMENT,
+    store_id     INT          NOT NULL,
+    supplier_id  INT          NOT NULL,
+    ordered_at   DATETIME     NOT NULL,
+    expected_at  DATETIME     NOT NULL,
+    received_at  DATETIME     NULL,                -- NULL = not delivered yet
+    status       VARCHAR(20)  NOT NULL,            -- Pending, Received
+    FOREIGN KEY (store_id)    REFERENCES Store(store_id),
+    FOREIGN KEY (supplier_id) REFERENCES Supplier(supplier_id)
+);
+
+-- ---------- M:N relationships ----------
+
+CREATE TABLE Store_Stock (                         -- Stocks (Store M:N Product)
+    store_id       INT NOT NULL,
+    product_id     INT NOT NULL,
+    quantity       INT NOT NULL CHECK (quantity >= 0),
+    reorder_level  INT NOT NULL CHECK (reorder_level >= 0),
+    PRIMARY KEY (store_id, product_id),
+    FOREIGN KEY (store_id)   REFERENCES Store(store_id),
+    FOREIGN KEY (product_id) REFERENCES Product(product_id)
+);
+
+CREATE TABLE Sale_Item (                           -- Contains (Sale M:N Product)
+    sale_id     INT           NOT NULL,
+    product_id  INT           NOT NULL,
+    quantity    INT           NOT NULL CHECK (quantity > 0),
+    unit_price  DECIMAL(8,2)  NOT NULL CHECK (unit_price >= 0),   -- price paid at checkout
+    PRIMARY KEY (sale_id, product_id),
+    FOREIGN KEY (sale_id)    REFERENCES Sale(sale_id),
+    FOREIGN KEY (product_id) REFERENCES Product(product_id)
+);
+
+CREATE TABLE Restock_Item (                        -- Includes (Restock_Order M:N Product)
+    restock_id         INT           NOT NULL,
+    product_id         INT           NOT NULL,
+    quantity_ordered   INT           NOT NULL CHECK (quantity_ordered > 0),
+    quantity_received  INT           NULL CHECK (quantity_received >= 0),  -- NULL until delivered
+    unit_cost          DECIMAL(8,2)  NOT NULL CHECK (unit_cost >= 0),
+    PRIMARY KEY (restock_id, product_id),
+    FOREIGN KEY (restock_id) REFERENCES Restock_Order(restock_id),
+    FOREIGN KEY (product_id) REFERENCES Product(product_id)
+);

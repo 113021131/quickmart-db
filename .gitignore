@@ -1,0 +1,20 @@
+# Secrets: never commit these
+.env
+*.env
+webapp/config_local.py
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Editors and OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Office lock files
+~$*
+*.tmp
