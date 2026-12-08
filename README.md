@@ -76,5 +76,6 @@ The course requires us to state how AI was used. Claude (Anthropic) helped with:
 - the ER diagram and relational schema drafts
 - the sample data generator
 - the 8 queries
+- the Flask back end in `webapp/` (API, checkout transaction, tests)
 
 Each of us reviewed and can explain the parts we present. This section is updated as the project goes on.

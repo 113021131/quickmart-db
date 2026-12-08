@@ -1,0 +1,4 @@
+flask>=3.0
+PyMySQL[rsa]>=1.1     # [rsa] is needed to log in to MySQL 8 with its default password method
+python-dotenv>=1.0
+pytest>=8.0           # only for running the tests
