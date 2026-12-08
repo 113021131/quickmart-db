@@ -32,7 +32,12 @@ def settings():
 
 def app_today():
     value = os.getenv("APP_TODAY", DEFAULT_TODAY).strip()
-    return date.fromisoformat(value) if value else date.today()
+    if not value:
+        return date.today()
+    try:
+        return date.fromisoformat(value)
+    except ValueError:
+        raise ValueError(f"APP_TODAY in webapp/.env must be a date like 2026-11-30, not {value!r}.") from None
 
 
 def connect(database=None, **overrides):
@@ -65,14 +70,16 @@ def run_query(conn, sql, params=None):
     """Run a SELECT. Returns the SQL as MySQL received it, the column names and the rows.
 
     The SQL string is what the "Show SQL" button displays: the parameters are already
-    filled in, so it can be pasted straight into MySQL Workbench.
+    filled in, so it can be pasted straight into MySQL Workbench. (Blank lines, left where
+    an optional filter such as the store is not used, are dropped from the displayed copy.)
     """
     with conn.cursor() as cur:
         executed = cur.mogrify(sql, params)
         cur.execute(sql, params)
         columns = [d[0] for d in cur.description] if cur.description else []
         rows = cur.fetchall()
-    return {"sql": executed.strip(), "columns": columns, "rows": list(rows), "row_count": len(rows)}
+    shown = "\n".join(line for line in executed.splitlines() if line.strip())
+    return {"sql": shown, "columns": columns, "rows": list(rows), "row_count": len(rows)}
 
 
 # ---------------------------------------------------------------- loading schema.sql / seed.sql

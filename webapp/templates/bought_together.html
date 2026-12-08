@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% from "_macros.html" import sql_box, data_table, date_field, number_field, qtag %}
+{% block title %}Bought together{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Bought together</h1>
+  <p class="lede">Product pairs that end up in the same checkout most often, {{ start|long_date }} to {{ end|long_date }}.</p>
+</div>
+
+<form class="filters" method="get" action="{{ url_for('pages.bought_together') }}">
+  {{ date_field("start", "From", start) }}
+  {{ date_field("end", "To", end) }}
+  {{ number_field("min_times", "At least (times)", min_times) }}
+  {{ number_field("limit", "Show top", limit, max=100) }}
+  <button class="btn" type="submit">Show</button>
+</form>
+
+<section class="card" id="pairs">
+  <div class="card-head">
+    <h2>Top pairs {{ qtag("Q4") }}</h2>
+    <p class="sub">Pairs bought together at least {{ min_times|num }} times. Good candidates for a combo deal, or for shelving side by side.</p>
+  </div>
+  {{ data_table(pairs, [
+      col("product_a", "Product"),
+      col("product_b", "Bought with"),
+      col("times_together", "Times together", "num", bar="bar"),
+  ], numbered=True, id="bought-together", empty="No pair was bought together that often. Try a lower number.") }}
+  {{ sql_box(pairs) }}
+</section>
+{% endblock %}

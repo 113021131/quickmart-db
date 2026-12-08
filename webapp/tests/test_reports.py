@@ -6,8 +6,6 @@ import db
 import reports
 from datetime import date
 
-pytestmark = pytest.mark.usefixtures("fresh_db")
-
 TODAY = date(2026, 11, 30)
 NOVEMBER = (date(2026, 11, 1), TODAY)
 OCT_NOV = (date(2026, 10, 1), TODAY)
@@ -137,6 +135,15 @@ def test_dashboard(client):
     assert sum(r["checkouts"] for r in by_hour) == sum(r["checkouts"] for r in totals)
 
 
+def test_dashboard_store_filter(client):
+    everyone = client.get("/api/dashboard").get_json()
+    body = client.get("/api/dashboard?store_id=3").get_json()
+    assert [r["store_name"] for r in body["totals"]["rows"]] == ["QuickMart Fengjia"]
+    fengjia = next(r for r in everyone["totals"]["rows"] if r["store_name"] == "QuickMart Fengjia")
+    assert body["totals"]["rows"][0] == fengjia
+    assert sum(r["checkouts"] for r in body["by_hour"]["rows"]) == fengjia["checkouts"]
+
+
 def test_dashboard_day_without_sales_shows_zeros(client):
     body = client.get("/api/dashboard?day=2026-12-25").get_json()
     assert [r["revenue"] for r in body["totals"]["rows"]] == [0, 0, 0, 0, 0]
@@ -153,6 +160,11 @@ def test_checkout_form_lists(client):
     found = client.get("/api/members?q=Chen").get_json()["rows"]
     assert found and all("Chen" in m["name"] or "Chen" in m["phone"] for m in found)
     assert "Cash" in client.get("/api/payment-methods").get_json()["payment_methods"]
+
+
+def test_api_index_lists_the_endpoints(client):
+    body = client.get("/api").get_json()
+    assert "/api/checkout" in str(body) and "/api/reports/restock-alerts" in str(body)
 
 
 def test_health(client):

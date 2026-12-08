@@ -278,10 +278,12 @@ LIMIT %(limit)s"""
 
 def dashboard(conn, day, store_id=None):
     """One day's checkouts, revenue and profit per store, plus sales by hour.
+    With a store_id, both parts cover only that store.
 
     LEFT JOINs keep a store that sold nothing that day (it shows 0 instead of disappearing).
     """
-    totals_sql = """
+    store_where = "WHERE st.store_id = %(store_id)s" if store_id else ""
+    totals_sql = f"""
 SELECT st.store_id,
        st.store_name,
        COUNT(DISTINCT s.sale_id)                                      AS checkouts,
@@ -293,6 +295,7 @@ LEFT JOIN Sale      s  ON s.store_id    = st.store_id
                       AND s.sale_time >= %(start)s AND s.sale_time < %(end)s
 LEFT JOIN Sale_Item si ON si.sale_id    = s.sale_id
 LEFT JOIN Product   p  ON p.product_id  = si.product_id
+{store_where}
 GROUP BY st.store_id, st.store_name
 ORDER BY st.store_id"""
     by_hour_sql = f"""
@@ -305,12 +308,11 @@ WHERE s.sale_time >= %(start)s AND s.sale_time < %(end)s
   {_store_filter("s", store_id)}
 GROUP BY HOUR(s.sale_time)
 ORDER BY hour"""
-    params = _day_range(day, day)
+    params = _day_range(day, day) | {"store_id": store_id}
     return {
         "day": day.isoformat(),
         "totals": _report(conn, "Dashboard", "Sales per store", totals_sql, params),
-        "by_hour": _report(conn, "Dashboard", "Sales by hour", by_hour_sql,
-                           params | {"store_id": store_id}),
+        "by_hour": _report(conn, "Dashboard", "Sales by hour", by_hour_sql, params),
     }
 
 
@@ -321,6 +323,13 @@ def stores(conn):
 SELECT store_id, store_name, district, open_24h
 FROM Store
 ORDER BY store_id""")
+
+
+def categories(conn):
+    return run_query(conn, """
+SELECT category_id, category_name
+FROM Category
+ORDER BY category_id""")
 
 
 def employees(conn, store_id):

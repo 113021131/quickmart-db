@@ -21,22 +21,20 @@ import db  # noqa: E402
 
 
 @pytest.fixture(scope="session", autouse=True)
-def _check_mysql():
+def _test_database():
+    """Load the sample data once, before the first test. Every test starts from it."""
     try:
         db.connect(database="").close()
     except Exception as e:  # noqa: BLE001
         pytest.exit(f"Can't connect to MySQL with the settings in webapp/.env: {e}", returncode=1)
-
-
-@pytest.fixture(scope="session")
-def fresh_db():
-    """Load the sample data once for the read-only report tests."""
     db.reset_database(TEST_DB)
 
 
 @pytest.fixture
 def reset_db():
-    """Reload the sample data before a test that changes it (checkout tests)."""
+    """For a test that changes the data (a checkout): reload the sample data afterwards,
+    so the tests after it still start from the sample data."""
+    yield
     db.reset_database(TEST_DB)
 
 

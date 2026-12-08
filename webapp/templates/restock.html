@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% from "_macros.html" import sql_box, data_table, store_select, date_field, qtag %}
+{% block title %}Restock alerts{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Restock alerts</h1>
+  <p class="lede">What is running out, and what is not selling, {{ store.store_name if store else "at every store" }}, as of {{ as_of|long_date }}.</p>
+</div>
+
+<form class="filters" method="get" action="{{ url_for('pages.restock') }}">
+  {{ store_select(stores, store) }}
+  {{ date_field("as_of", "As of", as_of) }}
+  <button class="btn" type="submit">Show</button>
+</form>
+
+<section class="card" id="alerts">
+  <div class="card-head">
+    <h2>At or below the reorder level {{ qtag("Q1") }}</h2>
+    <p class="sub">
+      {{ alerts.row_count|num }} product{{ "" if alerts.row_count == 1 else "s" }} to restock.
+      Suggested order = twice the reorder level, plus the last 7 days' sales, minus what is left.
+    </p>
+  </div>
+  {{ data_table(alerts, [
+      col("store_name", "Store"),
+      col("product_name", "Product"),
+      col("in_stock", "In stock", "stock"),
+      col("reorder_level", "Reorder level", "num"),
+      col("sold_last_7_days", "Sold, last 7 days", "num"),
+      col("supplier_name", "Supplier"),
+      col("supplier_phone", "Supplier phone"),
+      col("suggested_order_qty", "Suggested order", "num", strong=True),
+  ], group="store_name", id="restock-alerts", empty="Nothing is at or below its reorder level.") }}
+  {{ sql_box(alerts) }}
+</section>
+
+<section class="card" id="slow-moving">
+  <div class="card-head">
+    <h2>Slow-moving stock {{ qtag("Q8") }}</h2>
+    <p class="sub">
+      The opposite: on the shelf, but 2 or fewer sold in the 30 days up to {{ as_of|long_date }}.
+      Sorted by the money tied up in it (stock × cost); the top 15.
+    </p>
+  </div>
+  {{ data_table(slow, [
+      col("store_name", "Store"),
+      col("product_name", "Product"),
+      col("category_name", "Category"),
+      col("in_stock", "In stock", "num"),
+      col("sold_last_30_days", "Sold, last 30 days", "num"),
+      col("money_tied_up", "Money tied up", "money", bar="bar"),
+  ], numbered=True, id="slow-moving-stock", empty="Everything on the shelf is selling.") }}
+  {{ sql_box(slow) }}
+</section>
+{% endblock %}

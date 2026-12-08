@@ -1,23 +1,27 @@
-"""QuickMart back end: a Flask JSON API on top of the quickmart MySQL database.
+"""QuickMart webpage: Flask + MySQL on localhost.
 
-Run it:          python app.py              -> http://127.0.0.1:5000/api
+Run it:          python app.py              -> http://127.0.0.1:5000
 Reset the data:  flask --app app reset-db   (reloads schema.sql + seed.sql)
 
-Every report answer includes "sql": the exact query MySQL ran, for the "Show SQL" button.
+pages.py holds the HTML pages (templates/ and static/). This file holds the JSON API
+under /api: every report answer includes "sql", the exact query MySQL ran.
 Dates are written 2026-11-30. "Today" is 2026-11-30 unless APP_TODAY in .env says otherwise.
 """
+import os
 from datetime import date, datetime
 from decimal import Decimal
 
 import click
 import pymysql
-from flask import Flask, abort, jsonify, request
+from flask import Flask, abort, jsonify, render_template, request
 from flask.json.provider import DefaultJSONProvider
 from werkzeug.exceptions import HTTPException
 
 import reports
 from checkout import PAYMENT_METHODS, CheckoutError, checkout
 from db import app_today, close_db, get_db, reset_database, settings
+from pages import bp as pages_blueprint
+from params import arg_date, arg_int, date_range, json_int
 
 
 class JSONProvider(DefaultJSONProvider):
@@ -38,57 +42,27 @@ class JSONProvider(DefaultJSONProvider):
 app = Flask(__name__)
 app.json = JSONProvider(app)
 app.teardown_appcontext(close_db)
+app.register_blueprint(pages_blueprint)
+app_today()  # stop right away, with a clear message, if APP_TODAY in .env is not a date
 
 
-# ---------------------------------------------------------------- reading parameters
+# ---------------------------------------------------------------- errors: JSON for /api, a page otherwise
 
-def arg_int(name, default=None, low=1, high=None):
-    raw = request.args.get(name, "").strip()
-    if not raw:
-        return default
-    try:
-        value = int(raw)
-    except ValueError:
-        abort(400, f'"{name}" must be a whole number.')
-    if value < low or (high is not None and value > high):
-        abort(400, f'"{name}" must be between {low} and {high}.' if high else f'"{name}" must be at least {low}.')
-    return value
+ERROR_TITLES = {
+    400: "That didn't work",
+    404: "Not found",
+    405: "Not allowed",
+    500: "Something went wrong",
+    503: "Can't reach the database",
+}
 
 
-def arg_date(name, default):
-    raw = request.args.get(name, "").strip()
-    if not raw:
-        return default
-    try:
-        return date.fromisoformat(raw)
-    except ValueError:
-        abort(400, f'"{name}" must be a date like 2026-11-30.')
+def error_answer(status, message):
+    if request.path.startswith("/api"):
+        return jsonify(error=message), status
+    return render_template("error.html", status=status, title=ERROR_TITLES.get(status, "Error"),
+                           message=message), status
 
-
-def date_range(default_period):
-    """?start=...&end=... (both included). Without them, default_period(end) decides."""
-    end = arg_date("end", app_today())
-    start = arg_date("start", default_period(end)[0])
-    if start > end:
-        abort(400, '"start" must be on or before "end".')
-    return start, end
-
-
-def json_int(data, name, required=True):
-    value = data.get(name)
-    if value is None or value == "":
-        if required:
-            abort(400, f'"{name}" is required.')
-        return None
-    if isinstance(value, bool):
-        abort(400, f'"{name}" must be a whole number.')
-    try:
-        return int(value)
-    except (TypeError, ValueError):
-        abort(400, f'"{name}" must be a whole number.')
-
-
-# ---------------------------------------------------------------- errors -> JSON
 
 @app.errorhandler(CheckoutError)
 def checkout_error(e):
@@ -97,7 +71,7 @@ def checkout_error(e):
 
 @app.errorhandler(HTTPException)
 def http_error(e):
-    return jsonify(error=e.description), e.code
+    return error_answer(e.code, e.description)
 
 
 @app.errorhandler(pymysql.MySQLError)
@@ -105,14 +79,13 @@ def database_error(e):
     code = e.args[0] if e.args else None
     if code in (1044, 1045, 1049, 2003):  # access denied, wrong password, no such database, server not running
         s = settings()
-        return jsonify(error=f"Can't use database '{s['database']}' on {s['host']}:{s['port']} "
-                             f"as {s['user']}: {e.args[1]}. Check webapp/.env and that MySQL is running."), 503
-    return jsonify(error=f"Database error: {e}"), 500
+        return error_answer(503, f"Can't use database '{s['database']}' on {s['host']}:{s['port']} "
+                                 f"as {s['user']}: {e.args[1]}. Check webapp/.env and that MySQL is running.")
+    return error_answer(500, f"Database error: {e}")
 
 
 # ---------------------------------------------------------------- general
 
-@app.get("/")
 @app.get("/api")
 def index():
     return {
@@ -148,21 +121,31 @@ def health():
             "sales": row["sales"], "today": app_today()}
 
 
-# ---------------------------------------------------------------- checkout page
+# ---------------------------------------------------------------- checkout
 
 @app.get("/api/stores")
 def list_stores():
     return reports.stores(get_db())
 
 
+def require_store(conn, store_id):
+    """404 for a store that doesn't exist, so a wrong id isn't mistaken for an empty store."""
+    if not any(s["store_id"] == store_id for s in reports.stores(conn)["rows"]):
+        abort(404, f"There is no store {store_id}.")
+
+
 @app.get("/api/stores/<int:store_id>/employees")
 def list_employees(store_id):
-    return reports.employees(get_db(), store_id)
+    conn = get_db()
+    require_store(conn, store_id)
+    return reports.employees(conn, store_id)
 
 
 @app.get("/api/stores/<int:store_id>/products")
 def list_store_products(store_id):
-    return reports.store_products(get_db(), store_id)
+    conn = get_db()
+    require_store(conn, store_id)
+    return reports.store_products(conn, store_id)
 
 
 @app.get("/api/members")
@@ -269,4 +252,4 @@ def reset_db_command():
 
 
 if __name__ == "__main__":
-    app.run(debug=True)
+    app.run(debug=True, port=int(os.getenv("PORT", "5000")))

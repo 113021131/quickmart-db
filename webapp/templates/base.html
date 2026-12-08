@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{% endblock %} · QuickMart</title>
+  <link rel="icon" href="{{ url_for('static', filename='favicon.svg') }}" type="image/svg+xml">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <script src="{{ url_for('static', filename='app.js') }}" defer></script>
+  {% block scripts %}{% endblock %}
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="wrap header-row">
+      <a class="brand" href="{{ url_for('pages.dashboard') }}">
+        <span class="brand-mark" aria-hidden="true">Q</span>
+        <span class="brand-name">QuickMart</span>
+        <span class="brand-sub">Sales &amp; stock</span>
+      </a>
+      <p class="today" title="Set by APP_TODAY in webapp/.env">Today <strong>{{ today_label }}</strong></p>
+    </div>
+    <nav class="wrap tabs" aria-label="Pages">
+      {% for endpoint, label in nav %}
+      <a href="{{ url_for(endpoint) }}"{% if request.endpoint == endpoint %} aria-current="page"{% endif %}>{{ label }}</a>
+      {% endfor %}
+    </nav>
+  </header>
+
+  <main id="main" class="wrap">
+    {% block content %}{% endblock %}
+  </main>
+
+  <footer class="wrap site-footer">
+    QuickMart · Introduction to Database Systems, Asia University · MySQL 8 · <a href="/api">JSON API</a>
+  </footer>
+</body>
+</html>
