@@ -1,0 +1,45 @@
+{% extends "app/base.html" %}
+{% from "app/_fields.html" import password_field %}
+{% block title %}Log in{% endblock %}
+{% block content %}
+<div class="auth">
+  <h1>Log in</h1>
+  <p class="screen-sub">With the email and password of your QuickMart account.</p>
+
+  <form class="auth-form" method="post" action="{{ url_for('customer.sign_in') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    {%- if next_page %}<input type="hidden" name="next" value="{{ next_page }}">{% endif %}
+    {%- if error %}<p class="notice is-error" role="alert" id="sign-in-error">{{ error }}</p>{% endif %}
+    <div class="field">
+      <label class="field-label" for="email">Email</label>
+      <input id="email" name="email" type="email" autocomplete="username" maxlength="254" value="{{ email }}"
+             {%- if error %} aria-invalid="true" aria-describedby="sign-in-error"{% endif %}>
+    </div>
+    <div class="field">
+      <label class="field-label" for="password">Password</label>
+      {{ password_field("password", "current-password", invalid=error is not none, describedby="sign-in-error" if error else None) }}
+    </div>
+    <button type="submit" class="btn btn-primary btn-block">Log in</button>
+  </form>
+  <p class="auth-switch">New to QuickMart? <a href="{{ url_for('customer.sign_up', next=next_page or None) }}">Create an account</a></p>
+
+  <section class="block demo" aria-labelledby="demo-title">
+    <h2 id="demo-title">Demo accounts</h2>
+    <p class="block-sub">Every sample customer has an account, and they all have the password <strong>{{ demo_password }}</strong>.</p>
+    <ul class="list">
+      {%- for d in demos %}
+      <li class="list-row">
+        <span class="row-main">
+          <span class="row-title">{{ d.name }}</span>
+          <span class="row-sub">{{ d.email }}</span>
+          <span class="row-sub">{% if d.member_id %}Member, {{ d.purchases|num }} purchases{% else %}No member card yet{% endif %}</span>
+        </span>
+        <button type="button" class="btn btn-quiet btn-small" data-fill-email="{{ d.email }}" data-fill-password="{{ demo_password }}" hidden>Fill in<span class="visually-hidden"> {{ d.name }}</span></button>
+      </li>
+      {%- else %}
+      <li class="list-empty">There are no accounts in the database. Load seed.sql first.</li>
+      {%- endfor %}
+    </ul>
+  </section>
+</div>
+{% endblock %}

@@ -1,0 +1,81 @@
+{% extends "app/base.html" %}
+{% from "app/_ui.html" import icon, product_card, store_chip %}
+{% block title %}{% if q %}{{ q }} – {% endif %}{{ category.category_name if category else "Shop" }}{% endblock %}
+{% block content %}
+<header class="screen-head">
+  <h1>{{ category.category_name if category else "Shop" }}</h1>
+  {{ store_chip(store) }}
+</header>
+
+<div class="shop">
+  <aside class="shop-side">
+    <form class="shop-search" method="get" action="{{ url_for('customer.shop') }}" role="search">
+      <label class="visually-hidden" for="q">Search products</label>
+      <input id="q" type="search" name="q" value="{{ q }}" maxlength="100" autocomplete="off" placeholder="Search products, like rice">
+      {%- for key in ("category", "price", "in_stock", "sort") if request.args.get(key) %}
+      <input type="hidden" name="{{ key }}" value="{{ request.args.get(key) }}">
+      {%- endfor %}
+      <button type="submit" class="btn btn-primary btn-icon">{{ icon("search") }}<span class="visually-hidden">Search</span></button>
+    </form>
+
+    <nav class="category-nav" aria-label="Categories">
+      <ul>
+        <li><a href="{{ shop_url(category=None) }}"{% if not category %} aria-current="page"{% endif %}>All products</a></li>
+        {%- for c in categories %}
+        <li><a href="{{ shop_url(category=c.category_id) }}"{% if category and c.category_id == category.category_id %} aria-current="page"{% endif %}>{{ c.category_name }}</a></li>
+        {%- endfor %}
+      </ul>
+    </nav>
+
+    <details class="filters"{% if max_price or in_stock or sort != "popular" %} open{% endif %}>
+      <summary>{{ icon("next") }}Filter and sort</summary>
+      <form method="get" action="{{ url_for('customer.shop') }}" class="filter-form">
+        {%- for key in ("q", "category") if request.args.get(key) %}
+        <input type="hidden" name="{{ key }}" value="{{ request.args.get(key) }}">
+        {%- endfor %}
+        <label class="check">
+          <input type="checkbox" name="in_stock" value="1"{% if in_stock %} checked{% endif %} data-autosubmit>
+          <span>In stock at {{ store.store_name|store_short }}</span>
+        </label>
+        <label class="field">
+          <span class="field-label">Price</span>
+          <select name="price" data-autosubmit>
+            <option value="">Any price</option>
+            {%- for limit in (30, 50, 100) %}
+            <option value="{{ limit }}"{% if max_price == limit %} selected{% endif %}>NT${{ limit }} or less</option>
+            {%- endfor %}
+          </select>
+        </label>
+        <label class="field">
+          <span class="field-label">Sort by</span>
+          <select name="sort" data-autosubmit>
+            {%- for value, label in [("popular", "Popular at your store"), ("price", "Price, low to high"),
+                                     ("price_desc", "Price, high to low"), ("name", "Name, A to Z")] %}
+            <option value="{{ value }}"{% if sort == value %} selected{% endif %}>{{ label }}</option>
+            {%- endfor %}
+          </select>
+        </label>
+        <noscript><button type="submit" class="btn btn-quiet">Apply</button></noscript>
+      </form>
+    </details>
+  </aside>
+
+  <section class="shop-results" aria-labelledby="results-title">
+    <div class="results-head">
+      <h2 id="results-title">
+        {%- if q %}{{ products|length }} {{ "product matches" if products|length == 1 else "products match" }} “{{ q }}”
+        {%- else %}{{ products|length }} {{ "product" if products|length == 1 else "products" }}{% endif %}</h2>
+      {%- if filtered %}<a href="{{ url_for('customer.shop') }}">Clear filters</a>{% endif %}
+    </div>
+    {%- if products %}
+    <ul class="products">
+      {%- for p in products %}
+      {{ product_card(p) }}
+      {%- endfor %}
+    </ul>
+    {%- else %}
+    <p class="empty">Nothing matches{% if q %} “{{ q }}”{% endif %} with these filters. Try part of a name, like “tea”, or <a href="{{ url_for('customer.shop') }}">see every product</a>.</p>
+    {%- endif %}
+  </section>
+</div>
+{% endblock %}

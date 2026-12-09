@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% from "_macros.html" import sql_box, data_table, date_field, number_field, qtag %}
+{% block title %}Suppliers & members{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Suppliers &amp; members</h1>
+  <p class="lede">Which suppliers deliver late or short, and which members spend the most.</p>
+</div>
+
+<section class="card" id="suppliers">
+  <div class="card-head">
+    <h2>Supplier delivery performance {{ qtag("Q5") }}</h2>
+    <p class="sub">Every delivered restock order. Late = arrived after the expected day. Short = ordered but not delivered.</p>
+  </div>
+  {{ data_table(suppliers, [
+      col("supplier_name", "Supplier"),
+      col("orders_received", "Orders received", "num"),
+      col("avg_days_to_deliver", "Average days to deliver", "num", decimals=1),
+      col("late_pct", "Late", "pct", bar="meter"),
+      col("units_ordered", "Units ordered", "num"),
+      col("units_received", "Units received", "num"),
+      col("short_pct", "Short", "pct"),
+  ], id="supplier-performance") }}
+  {{ sql_box(suppliers) }}
+</section>
+
+<section class="card" id="members">
+  <div class="card-head">
+    <h2>Top members {{ qtag("Q6") }}</h2>
+    <p class="sub">The members who spent the most from {{ start|long_date }} to {{ end|long_date }}, and the category each spent most on.</p>
+  </div>
+  <form class="filters filters-in-card" method="get" action="{{ url_for('pages.suppliers_members') }}#members">
+    {{ date_field("start", "From", start) }}
+    {{ date_field("end", "To", end) }}
+    {{ number_field("limit", "Show top", limit, max=100) }}
+    <button class="btn" type="submit">Show</button>
+  </form>
+  {{ data_table(members, [
+      col("name", "Member"),
+      col("visits", "Visits", "num"),
+      col("total_spent", "Total spent", "money", bar="bar"),
+      col("avg_per_visit", "Average per visit", "money"),
+      col("favorite_category", "Favorite category"),
+  ], numbered=True, id="top-members", empty="No member bought anything in these dates.") }}
+  {{ sql_box(members) }}
+</section>
+{% endblock %}

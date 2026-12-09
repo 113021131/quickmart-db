@@ -2,7 +2,7 @@
 
 Final project for **Introduction to Database Systems** (Asia University, fall 2026).
 
-QuickMart is the database behind a convenience store chain like 7-Eleven or FamilyMart. It records every checkout, each store's stock, deliveries from suppliers, and loyalty members. The database runs on **MySQL 8.0** and has 11 tables. It comes with 2 months of made-up sample data from 5 stores in Taichung.
+QuickMart is the database behind a convenience store chain like 7-Eleven or FamilyMart. It records every checkout, each store's stock, deliveries from suppliers, and loyalty members. Customers can also shop in the QuickMart app: order for pickup or delivery, chat with the store, and join as a member. The database runs on **MySQL 8.0** and has 15 tables. It comes with 2 months of made-up sample data from 5 stores in Taichung.
 
 ![ER diagram](docs/er-diagram.png)
 
@@ -22,27 +22,29 @@ QuickMart is the database behind a convenience store chain like 7-Eleven or Fami
 3. Open `database/seed.sql` and run it to load the sample data.
 4. Open `queries/queries.sql`. Click inside one query and press **Ctrl+Enter** to run just that one.
 
-You should then have 5 stores, 60 products, 3,294 sales and 6,240 sale items. The data runs from 1 Oct to 30 Nov 2026, so in the queries "today" means 2026-11-30.
+You should then have 5 stores, 60 products, 3,294 sales and 6,240 sale items, plus 105 app accounts, 4 online orders and 6 chat messages. The data runs from 1 Oct to 30 Nov 2026, so in the queries "today" means 2026-11-30.
 
 ## What's in this repository
 
 | Folder | Contents |
 |---|---|
-| `database/` | `schema.sql` (11 tables), `seed.sql` (sample data), `generate_seed.py` (rebuilds the same seed.sql) |
+| `database/` | `schema.sql` (15 tables), `seed.sql` (sample data), `generate_seed.py` (rebuilds the same seed.sql) |
 | `queries/` | `queries.sql`: 8 non-trivial queries (Q1–Q8). We present 3 of them |
 | `docs/` | Project plan, ER diagram and relational schemas, query explanations with sample results |
 | `llm-comparison/` | Stage 2: our queries vs the LLM's improved versions, with agree/disagree reasons |
-| `webapp/` | Stage 2: the Flask webpage (localhost) |
+| `webapp/` | Stage 2: the Flask webpage (localhost): the staff pages and the customer app, for a phone or a laptop |
 | `slides/` | The proposal and final presentation decks |
 
-## The 11 tables
+## The 15 tables
 
-| Kind | Tables |
-|---|---|
-| Entities | Store, Employee, Category, Supplier, Product, Member, Sale, Restock_Order |
-| Many-to-many relationships | Store_Stock (Store–Product), Sale_Item (Sale–Product), Restock_Item (Restock_Order–Product) |
+| Part | Kind | Tables |
+|---|---|---|
+| 1. The stores | Entities | Store, Employee, Category, Supplier, Product, Member, Sale, Restock_Order |
+| | Many-to-many relationships | Store_Stock (Store–Product), Sale_Item (Sale–Product), Restock_Item (Restock_Order–Product) |
+| 2. The customer app | Entities | Customer (an app account), Online_Order, Chat_Message |
+| | Many-to-many relationships | Online_Order_Item (Online_Order–Product) |
 
-Full details are in [docs/er-diagram-and-schemas.md](docs/er-diagram-and-schemas.md).
+Part 1 is the proposal's design. Part 2 was added in stage 2 for the customer app; its ER diagram is [docs/er-diagram-customer-app.png](docs/er-diagram-customer-app.png). Full details are in [docs/er-diagram-and-schemas.md](docs/er-diagram-and-schemas.md).
 
 ## The 8 queries
 
@@ -76,5 +78,7 @@ The course requires us to state how AI was used. Claude (Anthropic) helped with:
 - the ER diagram and relational schema drafts
 - the sample data generator
 - the 8 queries
+- the Flask webpage in `webapp/`: the back end (API, checkout transaction), the six staff pages, the customer app (`/app`: shop, accounts, online orders, chat, membership), the staff's Online orders and Customer service pages, and their tests
+- the four customer-app tables in `schema.sql` (part 2 of the design), their sample data and the part 2 ER diagram
 
 Each of us reviewed and can explain the parts we present. This section is updated as the project goes on.

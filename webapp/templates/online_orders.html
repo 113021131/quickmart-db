@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+{% from "_macros.html" import sql_box, store_select %}
+{% from "_staff_ui.html" import action_result, clock with context %}
+{% block title %}Online orders{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Online orders</h1>
+  <p class="lede">Orders from the customer app{{ " for " ~ store.store_name if store else "" }}. Pack an order and mark it ready; when the customer has it, hand it over: it becomes a sale. New orders appear by themselves.</p>
+</div>
+
+<form class="filters" method="get" action="{{ url_for('service.online_orders') }}">
+  {{ store_select(stores, store) }}
+  <noscript><button class="btn" type="submit">Show</button></noscript>
+</form>
+
+{{ action_result(done_sql) }}
+
+<div class="board" id="board" data-live>
+  {%- for key, title, sub, orders in columns %}
+  <section class="board-col board-{{ key }}" aria-labelledby="col-{{ key }}">
+    <div class="board-head">
+      <h2 id="col-{{ key }}">{{ title }}</h2>
+      <span class="board-count">{{ orders|length }}<span class="visually-hidden"> {{ "order" if orders|length == 1 else "orders" }}</span></span>
+    </div>
+    <p class="board-sub">{{ sub }}</p>
+    {%- for o in orders %}
+    <article class="order-card is-{{ o.status|lower }}" id="order-{{ o.order_id }}" aria-labelledby="order-{{ o.order_id }}-title"
+             data-announce-key="{{ o.order_id }}-{{ o.status }}"
+             data-announce="{{ ('New order ' ~ o.order_id ~ ' from ' ~ o.customer_name) if o.status == 'Placed' else ('Order ' ~ o.order_id ~ ': ' ~ o.status) }}">
+      <div class="order-card-head">
+        <h3 id="order-{{ o.order_id }}-title">Order {{ o.order_id }}</h3>
+        <span class="order-kind">{{ o.fulfilment }}</span>
+      </div>
+      <p class="order-who">{{ o.customer_name }}{% if o.member_id %} <span class="badge badge-member">Member {{ member_number(o.member_id) }}</span>{% endif %}</p>
+      {%- if not store %}<p class="order-store">{{ o.store_name }}</p>{% endif %}
+      {%- if o.fulfilment == "Delivery" %}<p class="order-address">To {{ o.delivery_address }}</p>{% endif %}
+      <ul class="order-lines">
+        {%- for l in o.lines %}
+        <li><span class="order-qty">{{ l.quantity }} ×</span> {{ l.product_name }}</li>
+        {%- endfor %}
+      </ul>
+      <p class="order-pay"><strong>{{ o.total|money }}</strong>{% if o.delivery_fee %} with {{ o.delivery_fee|money }} delivery{% endif %},
+        {{ o.payment_method }}{% if o.payment_method == "Cash" %} on {{ "delivery" if o.fulfilment == "Delivery" else "pickup" }}{% else %}, paid in the app{% endif %}</p>
+      <p class="order-times">Placed {{ clock(o.placed_at) }}{% if o.ready_at %}, ready {{ clock(o.ready_at) }}{% endif %}
+        {%- if o.completed_at %}, handed over {{ clock(o.completed_at) }} by {{ o.handed_over_by }}{% endif %}
+        {%- if o.cancelled_at %}, cancelled {{ clock(o.cancelled_at) }}{% endif %}</p>
+
+      {%- if o.status == "Placed" %}
+      <form method="post" action="{{ url_for('service.mark_ready', order_id=o.order_id) }}" class="order-action">
+        <input type="hidden" name="store_id" value="{{ store.store_id if store else '' }}">
+        <button type="submit" class="btn btn-primary">Mark ready<span class="visually-hidden">: order {{ o.order_id }}</span></button>
+      </form>
+      {%- elif o.status == "Ready" %}
+      <form method="post" action="{{ url_for('service.hand_over', order_id=o.order_id) }}" class="order-action hand-over">
+        <input type="hidden" name="store_id" value="{{ store.store_id if store else '' }}">
+        <label class="field">
+          <span class="field-label">Handed over by</span>
+          <select name="employee_id">
+            {%- for e in o.staff %}
+            <option value="{{ e.employee_id }}">{{ e.name }}, {{ e.position }}</option>
+            {%- endfor %}
+          </select>
+        </label>
+        <button type="submit" class="btn btn-primary">Hand over<span class="visually-hidden">: order {{ o.order_id }}</span></button>
+      </form>
+      {%- elif o.status == "Completed" %}
+      <p class="order-done"><span class="badge badge-good"><span class="badge-icon" aria-hidden="true"></span>Sale {{ o.sale_id }}</span></p>
+      {%- else %}
+      <p class="order-done"><span class="badge badge-muted"><span class="badge-icon" aria-hidden="true"></span>Cancelled</span></p>
+      {%- endif %}
+      {%- if o.status in ("Placed", "Ready") %}
+      <details class="confirm">
+        <summary>Cancel<span class="visually-hidden"> order {{ o.order_id }}</span></summary>
+        <form method="post" action="{{ url_for('service.cancel', order_id=o.order_id) }}">
+          <input type="hidden" name="store_id" value="{{ store.store_id if store else '' }}">
+          <p>Cancel order {{ o.order_id }}? Its items go back in stock{% if o.payment_method != "Cash" %} and the customer is refunded{% endif %}.</p>
+          <button type="submit" class="btn btn-danger">Yes, cancel order {{ o.order_id }}</button>
+        </form>
+      </details>
+      {%- endif %}
+    </article>
+    {%- else %}
+    <p class="board-empty">{{ {"new": "No new orders.", "ready": "Nothing waiting.", "done": "Nothing finished yet today."}[key] }}</p>
+    {%- endfor %}
+  </section>
+  {%- endfor %}
+</div>
+
+<section class="card">
+  <div class="card-head">
+    <h2>The SQL behind this page</h2>
+    <p class="sub">The orders, what's in them, and who can hand an order over.</p>
+  </div>
+  {{ sql_box(board, "SQL for the orders") }}
+  {{ sql_box(items, "SQL for the order items") }}
+  {{ sql_box(staff, "SQL for the staff list") }}
+</section>
+{% endblock %}

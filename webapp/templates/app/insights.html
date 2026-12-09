@@ -1,0 +1,54 @@
+{% extends "app/base.html" %}
+{% from "app/_ui.html" import icon %}
+{% block title %}Your shopping{% endblock %}
+{% block content %}
+<header class="screen-head">
+  <a class="back" href="{{ url_for('member.card') }}">{{ icon("back") }}Member card</a>
+  <h1>Your shopping</h1>
+  <p class="screen-sub">From the purchases on your card, member since {{ g.member.joined_at.day }} {{ g.member.joined_at.strftime("%B %Y") }}.</p>
+</header>
+
+<section class="block" aria-labelledby="month-title">
+  <h2 id="month-title">{{ this_month.name }} so far</h2>
+  <dl class="figures">
+    <div><dt>Spent</dt><dd>{{ this_month.spent|money }}</dd></div>
+    <div><dt>Visits</dt><dd>{{ this_month.visits|num }}</dd></div>
+    <div><dt>Points</dt><dd>{{ this_month.points|num }}</dd></div>
+  </dl>
+  <p class="block-note">{{ last_month.name }}: {{ last_month.spent|money }} on {{ last_month.visits|num }} {{ "visit" if last_month.visits == 1 else "visits" }}, {{ last_month.points|num }} {{ "point" if last_month.points == 1 else "points" }}. All together: {{ g.member.purchases|num }} purchases, {{ g.member.spent|money }}.</p>
+</section>
+
+<div class="insight-grid">
+<section class="block" aria-labelledby="spending-title">
+  <h2 id="spending-title">Where your money went</h2>
+  <p class="block-sub">{{ period }}, by kind of product.</p>
+  {%- set top = spending|map(attribute="spent")|max if spending else 0 %}
+  <ul class="bars">
+    {%- for c in spending %}
+    <li>
+      <span class="bar-label">{{ c.category_name }}</span>
+      <span class="bar-value">{{ c.spent|money }}</span>
+      <span class="bar" style="width: {{ bar_width(c.spent, top) }}%"></span>
+    </li>
+    {%- else %}
+    <li class="list-empty">No purchases yet this month.</li>
+    {%- endfor %}
+  </ul>
+</section>
+
+<section class="block" aria-labelledby="times-title">
+  <h2 id="times-title">When you shop</h2>
+  <p class="block-sub">All your purchases, by time of day.</p>
+  {%- set top = bands|map(attribute="visits")|max %}
+  <ul class="bars">
+    {%- for b in bands %}
+    <li>
+      <span class="bar-label">{{ b.name }} <span class="bar-hours">{{ b.hours }}</span></span>
+      <span class="bar-value">{{ b.visits|num }} {{ "visit" if b.visits == 1 else "visits" }}</span>
+      <span class="bar" style="width: {{ bar_width(b.visits, top) }}%"></span>
+    </li>
+    {%- endfor %}
+  </ul>
+</section>
+</div>
+{% endblock %}

@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+{% from "_macros.html" import sql_box, data_table, store_select, date_field, qtag %}
+{% block title %}Reports{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Reports</h1>
+  <p class="lede">{{ start|long_date }} to {{ end|long_date }}, {{ store.store_name if store else "all stores" }}.</p>
+</div>
+
+<form class="filters" method="get" action="{{ url_for('pages.reports_page') }}">
+  {{ store_select(stores, store) }}
+  {{ date_field("start", "From", start) }}
+  {{ date_field("end", "To", end) }}
+  <button class="btn" type="submit">Show</button>
+</form>
+
+<nav class="jump" aria-label="On this page">
+  <a href="#profit">Profit by category</a>
+  <a href="#time-of-day">Best category by time of day</a>
+  <a href="#employees">Employee ranking</a>
+</nav>
+
+<section class="card" id="profit">
+  <div class="card-head">
+    <h2>Profit by category {{ qtag("Q3") }}</h2>
+    <p class="sub">Revenue at the price paid, cost from the product's unit cost, most profitable first. Margin = profit ÷ revenue.</p>
+  </div>
+  {{ data_table(profit, [
+      col("store_name", "Store"),
+      col("category_name", "Category"),
+      col("units_sold", "Units sold", "num"),
+      col("revenue", "Revenue", "money"),
+      col("cost", "Cost", "money"),
+      col("profit", "Profit", "money", strong=True),
+      col("margin_pct", "Margin", "pct", bar="meter"),
+  ], group="store_name", id="profit-by-category") }}
+  {{ sql_box(profit) }}
+</section>
+
+<section class="card" id="time-of-day">
+  <div class="card-head">
+    <h2>Best-selling category by time of day {{ qtag("Q2") }}</h2>
+    <p class="sub">The category that sold the most units at each store in each part of the day. A tie shows both.</p>
+  </div>
+  {%- if grid.stores %}
+  <div class="table-wrap">
+    <table class="data band-grid" id="time-of-day-grid">
+      <thead>
+        <tr>
+          <th scope="col">Store</th>
+          {%- for band in grid.bands %}<th scope="col">{{ band }}</th>{% endfor %}
+        </tr>
+      </thead>
+      <tbody>
+        {%- for s in grid.stores %}
+        <tr data-row>
+          <th scope="row">{{ s.name }}</th>
+          {%- for winners in s.cells %}
+          <td>
+            {%- for w in winners %}
+            <span class="winner"><span class="swatch cat-{{ colors.get(w.top_category, 'other') }}" aria-hidden="true"></span><span class="winner-name">{{ w.top_category }}</span> <span class="winner-units">{{ w.units_sold|num }} units</span></span>
+            {%- else %}
+            <span class="muted">–</span>
+            {%- endfor %}
+          </td>
+          {%- endfor %}
+        </tr>
+        {%- endfor %}
+      </tbody>
+    </table>
+  </div>
+  {%- else %}
+  <p class="empty-box">No sales for these filters.</p>
+  {%- endif %}
+  {{ sql_box(by_time) }}
+</section>
+
+<section class="card" id="employees">
+  <div class="card-head">
+    <h2>Employee ranking {{ qtag("Q7") }}</h2>
+    <p class="sub">Revenue each employee rang up, ranked within their store. Average basket = revenue ÷ checkouts.</p>
+  </div>
+  {{ data_table(ranking, [
+      col("store_name", "Store"),
+      col("rank_in_store", "Rank", "num"),
+      col("employee", "Employee"),
+      col("position", "Position"),
+      col("checkouts", "Checkouts", "num"),
+      col("revenue", "Revenue", "money", bar="bar"),
+      col("avg_basket", "Average basket", "money", decimals=1),
+  ], group="store_name", id="employee-ranking") }}
+  {{ sql_box(ranking) }}
+</section>
+{% endblock %}

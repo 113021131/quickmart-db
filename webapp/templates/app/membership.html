@@ -1,0 +1,52 @@
+{% extends "app/base.html" %}
+{% from "app/_ui.html" import icon, card_face %}
+{% block title %}Membership{% endblock %}
+{% block content %}
+<header class="screen-head">
+  <h1>QuickMart membership</h1>
+  <p class="screen-sub">Free to join. It works in the app and at the counter of every QuickMart.</p>
+</header>
+
+<div class="membership">
+  <ul class="perks-big">
+    <li>{{ icon("bag") }}<span><strong>10% off in the app.</strong> Every item you order, rounded down to the dollar: a NT$55 latte is NT$49.</span></li>
+    <li>{{ icon("truck") }}<span><strong>Free delivery.</strong> Everyone else pays {{ delivery_fee|money }} per delivery.</span></li>
+    <li>{{ icon("star") }}<span><strong>Points on every purchase.</strong> 1 point for every full NT$50 in one purchase, in the app or at the counter.</span></li>
+    <li>{{ icon("barcode") }}<span><strong>A member card in your phone.</strong> Show its barcode at the counter to collect your points.</span></li>
+  </ul>
+
+  <section class="join-panel" aria-labelledby="join-title">
+    {%- if card %}
+    <h2 id="join-title">You're a member</h2>
+    <div class="mcard mcard-small">{{ card_face(card) }}</div>
+    <p class="join-links"><a class="btn btn-primary" href="{{ url_for('member.card') }}">{{ icon("barcode") }}Show your card</a>
+      <a class="btn btn-quiet" href="{{ url_for('member.receipts') }}">Receipts</a></p>
+    {%- elif g.customer %}
+    <h2 id="join-title">Join now</h2>
+    <p class="block-sub">Your card will be in the name on your account: <strong>{{ g.customer.name }}</strong>.</p>
+    <form class="join-form" method="post" action="{{ url_for('member.membership') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="field">
+        <label class="field-label" for="phone">Mobile number</label>
+        <input id="phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" value="{{ phone }}"
+               {%- if error %} aria-invalid="true" aria-describedby="phone-error" autofocus{% else %} aria-describedby="phone-note"{% endif %}>
+        {%- if error %}
+        <p class="field-error" id="phone-error">{{ error.message }}</p>
+        {%- else %}
+        <p class="field-note" id="phone-note">The cashier can also find your card with it.</p>
+        {%- endif %}
+      </div>
+      <button type="submit" class="btn btn-marigold btn-block">Join for free</button>
+    </form>
+    {%- else %}
+    <h2 id="join-title">Join in two steps</h2>
+    <ol class="join-steps">
+      <li>Log in, or create a free account.</li>
+      <li>Come back here and add your mobile number.</li>
+    </ol>
+    <p class="join-links"><a class="btn btn-primary" href="{{ url_for('customer.sign_in', next=url_for('member.membership')) }}">Log in</a>
+      <a class="btn btn-quiet" href="{{ url_for('customer.sign_up', next=url_for('member.membership')) }}">Create an account</a></p>
+    {%- endif %}
+  </section>
+</div>
+{% endblock %}

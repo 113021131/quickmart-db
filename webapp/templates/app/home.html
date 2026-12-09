@@ -1,0 +1,94 @@
+{% extends "app/base.html" %}
+{% from "app/_ui.html" import icon, card_face, product_card, product_art, store_chip, order_link, price, add_form %}
+{% block title %}Home{% endblock %}
+{% block content %}
+<div class="home-top">
+  <header class="screen-head home-head">
+    {%- if g.customer %}
+    <h1>Hi, {{ g.customer.name }}</h1>
+    <p class="screen-sub">Order ahead and pick it up on your way, or have it delivered.</p>
+    {%- else %}
+    <h1>Order ahead from QuickMart</h1>
+    <p class="screen-sub">Pick it up at any of our {{ g.stores|length }} stores in Taichung, or have it delivered.</p>
+    {%- endif %}
+    {{ store_chip(store) }}
+  </header>
+
+  <div class="home-side">
+    {%- if open_orders and open_orders.rows %}
+    <section class="block" aria-labelledby="open-title">
+      <h2 id="open-title">{{ "Your order" if open_orders.rows|length == 1 else "Your orders" }}</h2>
+      <ul class="list">
+        {%- for o in open_orders.rows %}
+        <li>{{ order_link(o) }}</li>
+        {%- endfor %}
+      </ul>
+    </section>
+    {%- endif %}
+
+    {%- if card %}
+    <section class="mcard" aria-label="Your member card">
+      {{ card_face(card) }}
+      <a class="mcard-cta" href="{{ url_for('member.card') }}">{{ icon("barcode") }}Show barcode</a>
+    </section>
+    {%- else %}
+    <section class="join" aria-labelledby="join-title">
+      <h2 id="join-title">Members pay 10% less</h2>
+      <ul class="perks">
+        <li>{{ icon("check") }}10% off everything you order in the app</li>
+        <li>{{ icon("check") }}Free delivery, every time</li>
+        <li>{{ icon("check") }}1 point for every NT$50 you spend</li>
+      </ul>
+      <a class="btn btn-marigold" href="{{ url_for('member.membership') }}">{{ "Join for free" if g.customer else "See membership" }}</a>
+    </section>
+    {%- endif %}
+  </div>
+</div>
+
+<section class="block" aria-labelledby="categories-title">
+  <h2 id="categories-title">Shop by category</h2>
+  <ul class="categories">
+    {%- for c in categories %}
+    <li><a href="{{ url_for('customer.shop', category=c.category_id) }}">{{ product_art(c.category_id) }}<span>{{ c.category_name }}</span></a></li>
+    {%- endfor %}
+  </ul>
+</section>
+
+<section class="block" aria-labelledby="popular-title">
+  <div class="block-head">
+    <h2 id="popular-title">Popular at {{ store.store_name|store_short }}</h2>
+    <a href="{{ url_for('customer.shop') }}">All products</a>
+  </div>
+  <p class="block-sub">What sold most here in the last 30 days, in stock now.</p>
+  <ul class="products">
+    {%- for p in popular %}
+    {{ product_card(p) }}
+    {%- else %}
+    <li class="empty">Nothing is in stock at this store right now. Choose another store.</li>
+    {%- endfor %}
+  </ul>
+</section>
+
+{%- if picks %}
+<section class="block" aria-labelledby="picks-title">
+  <h2 id="picks-title">Picked for you</h2>
+  <p class="block-sub">Other shoppers often buy these with things you buy.</p>
+  <ul class="list picks">
+    {%- for p in picks.rows %}
+    <li>
+      <a class="row-link" href="{{ url_for('customer.product', product_id=p.product_id) }}">
+        <span class="row-main">
+          <span class="row-title">{{ p.product_name }}</span>
+          <span class="row-sub">Goes with your {{ p.bought_with }}</span>
+        </span>
+        <span class="row-end"><span class="row-title">{{ member_price(p.unit_price)|money }}</span>
+          <span class="row-sub">Member price</span></span>
+      </a>
+    </li>
+    {%- else %}
+    <li class="list-empty">Picks show up here after your first purchase.</li>
+    {%- endfor %}
+  </ul>
+</section>
+{%- endif %}
+{% endblock %}

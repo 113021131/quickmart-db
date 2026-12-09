@@ -1,0 +1,41 @@
+{% extends "app/base.html" %}
+{% from "app/_ui.html" import icon, order_link %}
+{% block title %}Orders{% endblock %}
+{% block content %}
+<header class="screen-head">
+  <h1>Your orders</h1>
+  <p class="screen-sub">Orders you placed in the app. This list updates by itself.</p>
+</header>
+
+<div id="orders-live" data-live>
+{%- if open or done %}
+<section class="block" aria-labelledby="open-title">
+  <h2 id="open-title">In progress</h2>
+  <ul class="list">
+    {%- for o in open %}
+    <li data-announce-key="{{ o.order_id }}-{{ o.status }}" data-announce="Order {{ o.order_id }}: {{ order_status(o) }}">{{ order_link(o) }}</li>
+    {%- else %}
+    <li class="list-empty">Nothing in progress. <a href="{{ url_for('customer.shop') }}">Order something</a></li>
+    {%- endfor %}
+  </ul>
+</section>
+
+<section class="block" aria-labelledby="done-title">
+  <h2 id="done-title">Past orders</h2>
+  <ul class="list">
+    {%- for o in done %}
+    <li data-announce-key="{{ o.order_id }}-{{ o.status }}" data-announce="Order {{ o.order_id }}: {{ order_status(o) }}">{{ order_link(o) }}</li>
+    {%- else %}
+    <li class="list-empty">Orders you've picked up or had delivered show up here.</li>
+    {%- endfor %}
+  </ul>
+</section>
+{%- else %}
+<div class="empty-state">
+  {{ icon("box") }}
+  <p>No orders yet. Order in the app, then pick it up at your store or have it delivered.</p>
+  <a class="btn btn-primary" href="{{ url_for('customer.shop') }}">Go to the shop</a>
+</div>
+{%- endif %}
+</div>
+{% endblock %}

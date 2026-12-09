@@ -1,0 +1,379 @@
+"""The webpage: every page renders from the sample data, its tables hold the same rows as
+the JSON API, the filters work, and an error gets an HTML page (but JSON under /api)."""
+import re
+from html import unescape
+from html.parser import HTMLParser
+
+import pytest
+
+PAGES = {
+    "/": "Dashboard",
+    "/checkout": "Checkout",
+    "/restock": "Restock alerts",
+    "/reports": "Reports",
+    "/bought-together": "Bought together",
+    "/suppliers-members": "Suppliers & members",
+    "/online-orders": "Online orders",
+    "/customer-service": "Customer service",
+}
+GREEN_TEA = 2  # store 1 has 32, reorder level 24: selling 10 puts it on Restock alerts
+
+
+class Page(HTMLParser):
+    """Reads what the tests check: each table's data rows (tr[data-row]) as lists of cell
+    texts, the products on the checkout page, and the options of each <select>."""
+
+    def __init__(self, html):
+        super().__init__()
+        self.tables, self.products, self.selects = {}, [], {}
+        self._rows = self._row = self._cell = self._select = None
+        self.feed(html)
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        if tag == "table" and "id" in attrs:
+            self._rows = self.tables.setdefault(attrs["id"], [])
+        elif tag == "tr" and "data-product" in attrs:
+            self.products.append(attrs)
+        elif tag == "tr" and "data-row" in attrs and self._rows is not None:
+            self._row = []
+        elif tag in ("td", "th") and self._row is not None:
+            self._cell = []
+        elif tag == "select":
+            self._select = self.selects.setdefault(attrs["name"], [])
+        elif tag == "option" and self._select is not None:
+            self._select.append(attrs)
+
+    def handle_endtag(self, tag):
+        if tag in ("td", "th") and self._cell is not None:
+            self._row.append(" ".join("".join(self._cell).split()))
+            self._cell = None
+        elif tag == "tr" and self._row is not None:
+            self._rows.append(self._row)
+            self._row = None
+        elif tag == "table":
+            self._rows = None
+        elif tag == "select":
+            self._select = None
+
+    def handle_data(self, data):
+        if self._cell is not None:
+            self._cell.append(data)
+
+
+def get_html(client, url, status=200):
+    res = client.get(url)
+    assert res.status_code == status, res.get_data(as_text=True)[:300]
+    assert res.mimetype == "text/html"
+    return res.get_data(as_text=True)
+
+
+def page(client, url):
+    return Page(get_html(client, url))
+
+
+def api(client, url):
+    res = client.get(url)
+    assert res.status_code == 200, res.get_json()
+    return res.get_json()
+
+
+def selected(options):
+    return [o["value"] for o in options if "selected" in o]
+
+
+# ---------------------------------------------------------------- every page
+
+@pytest.mark.parametrize("url, name", PAGES.items())
+def test_every_page_renders(client, url, name):
+    html = get_html(client, url)
+    assert f"<title>{name} · QuickMart</title>" in unescape(html)
+    nav = re.findall(r'<a href="([^"]+)"( aria-current="page")?>([^<]+)</a>', html.split("</nav>")[0])
+    assert [(href, unescape(label)) for href, _, label in nav] == list(PAGES.items())
+    assert [unescape(label) for _, current, label in nav if current] == [name]
+    assert "Mon 30 Nov 2026" in html, "today's date, from APP_TODAY"
+    assert "Show SQL" in html and '<pre><code>' in html
+    for leftover in ("{{", "{%", ">None<", "Undefined", ">nan<", "NaN"):
+        assert leftover not in html
+
+
+@pytest.mark.parametrize("url", PAGES)
+def test_every_show_sql_box_has_runnable_sql(client, url):
+    html = get_html(client, url)
+    boxes = re.findall(r"<pre><code>(.*?)</code></pre>", html, re.S)
+    assert boxes
+    for sql in map(unescape, boxes):
+        assert sql.lstrip().startswith(("SELECT", "WITH")), sql[:80]
+        assert "%(" not in sql, "the values are filled in"
+        assert "\n\n" not in sql, "no blank lines left by unused filters"
+
+
+def test_sql_is_escaped_in_the_page(client):
+    html = get_html(client, "/bought-together")
+    assert "a.product_id &lt; b.product_id" in html
+    assert "a.product_id < b.product_id" not in html
+
+
+# ---------------------------------------------------------------- each table = its API report
+
+@pytest.mark.parametrize("url, table_id, api_url", [
+    ("/restock", "restock-alerts", "/api/reports/restock-alerts"),
+    ("/restock", "slow-moving-stock", "/api/reports/slow-moving-stock"),
+    ("/reports", "profit-by-category", "/api/reports/profit-by-category"),
+    ("/reports", "employee-ranking", "/api/reports/employee-ranking"),
+    ("/bought-together", "bought-together", "/api/reports/bought-together"),
+    ("/suppliers-members", "supplier-performance", "/api/reports/supplier-performance"),
+    ("/suppliers-members", "top-members", "/api/reports/top-members"),
+    ("/restock?store_id=3&as_of=2026-11-15", "restock-alerts", "/api/reports/restock-alerts?store_id=3&as_of=2026-11-15"),
+    ("/reports?start=2026-10-01&end=2026-10-31", "profit-by-category",
+     "/api/reports/profit-by-category?start=2026-10-01&end=2026-10-31"),
+])
+def test_table_has_the_api_rows(client, url, table_id, api_url):
+    rows = page(client, url).tables[table_id]
+    report = api(client, api_url)
+    assert len(rows) == report["row_count"] > 0
+    # The table shows the text columns as they are (a store name may be a group heading instead).
+    texts = [c for c in report["columns"] if isinstance(report["rows"][0][c], str) and c != "store_name"]
+    for row, expected in zip(rows, report["rows"]):
+        for column in texts:
+            assert expected[column] in row, (column, row)
+
+
+def test_restock_page_matches_the_docs(client):
+    p = page(client, "/restock")
+    assert len(p.tables["restock-alerts"]) == 24
+    first = p.tables["restock-alerts"][0]
+    # Product, in stock, reorder level, sold last 7 days, supplier, phone, suggested order
+    assert first == ["Sparkling Water 500ml", "10", "24", "4", "Island Beverage Co.", "04-2350-1101", "42"]
+    html = get_html(client, "/restock")
+    groups = re.findall(r'<tr class="group-row"><th[^>]*>([^<]+)</th>', html)
+    assert groups[0] == "QuickMart Asia University" and len(groups) == len(set(groups)) == 5
+
+
+def test_profit_and_ranking_tables(client):
+    p = page(client, "/reports")
+    coffee = next(r for r in p.tables["profit-by-category"] if r[0] == "Coffee & Tea")
+    assert coffee == ["Coffee & Tea", "153", "NT$8,435", "NT$2,556", "NT$5,879", "69.7%"]
+    first = p.tables["employee-ranking"][0]
+    assert first == ["1", "Huang Shu-Fen", "Cashier", "135", "NT$11,878", "NT$88.0"]
+    baskets = [r[-1] for r in p.tables["employee-ranking"]]
+    assert all(re.fullmatch(r"NT\$[\d,]+\.\d", b) for b in baskets), "always one decimal"
+
+
+def test_time_of_day_grid_shows_each_winner(client):
+    p = page(client, "/reports")
+    q2 = api(client, "/api/reports/best-category-by-time")
+    bands = ["1 Morning (06-10)", "2 Lunch (10-14)", "3 Afternoon (14-17)", "4 Evening (17-21)", "5 Night (21-06)"]
+    stores = list(dict.fromkeys(r["store_name"] for r in q2["rows"]))
+    expected = []
+    for store in stores:
+        cells = []
+        for band in bands:
+            winners = [r for r in q2["rows"] if r["store_name"] == store and r["time_band"] == band]
+            cells.append(" ".join(f'{w["top_category"]} {w["units_sold"]} units' for w in winners) or "–")
+        expected.append([store] + cells)
+    assert p.tables["time-of-day-grid"] == expected
+    assert expected[0][1:3] == ["Coffee & Tea 82 units", "Ready Meals 92 units"]
+
+
+def test_time_of_day_grid_colors_follow_the_category(client):
+    html = get_html(client, "/reports")
+    grid = html.split('id="time-of-day-grid"')[1].split("</table>")[0]
+    pairs = set(re.findall(r'swatch cat-(\w+)".*?class="winner-name">([^<]+)<', grid))
+    colors = {}
+    for color, name in pairs:
+        colors.setdefault(unescape(name), set()).add(color)
+    assert colors and all(len(c) == 1 for c in colors.values()), "one color per category"
+    assert colors["Beverages"] == {"1"} and colors["Coffee & Tea"] == {"2"}
+
+
+def test_pairs_and_suppliers_and_members(client):
+    p = page(client, "/bought-together")
+    assert p.tables["bought-together"][0] == ["1", "Rice Ball Tuna", "Tea Egg", "77"]
+    p = page(client, "/suppliers-members")
+    suppliers = {r[0]: r for r in p.tables["supplier-performance"]}
+    assert suppliers["DailyNeeds Wholesale"] == ["DailyNeeds Wholesale", "9", "5.9", "33.3%", "498", "438", "12.0%"]
+    assert all(re.fullmatch(r"\d+\.\d", r[2]) for r in suppliers.values()), "days always have one decimal"
+    assert p.tables["top-members"][0] == ["1", "Liu Pei-Yu", "65", "NT$5,590", "NT$86", "Ready Meals"]
+
+
+# ---------------------------------------------------------------- filters
+
+def test_store_filter_on_restock(client):
+    html = get_html(client, "/restock?store_id=3")
+    p = Page(html)
+    assert selected(p.selects["store_id"]) == ["3"]
+    groups = re.findall(r'<tr class="group-row"><th[^>]*>([^<]+)</th>', html)
+    assert set(groups) == {"QuickMart Fengjia"}
+    assert len(p.tables["restock-alerts"]) == api(client, "/api/reports/restock-alerts?store_id=3")["row_count"]
+    assert "AND ss.store_id = 3" in unescape(html)
+
+
+def test_date_filters_keep_their_values(client):
+    html = get_html(client, "/reports?start=2026-10-01&end=2026-10-31&store_id=2")
+    assert 'name="start" value="2026-10-01"' in html and 'name="end" value="2026-10-31"' in html
+    assert "'2026-10-01'" in unescape(html) and "'2026-11-01'" in unescape(html)
+    assert selected(Page(html).selects["store_id"]) == ["2"]
+
+
+def test_number_filters(client):
+    rows = page(client, "/bought-together?min_times=60").tables["bought-together"]
+    assert rows and all(int(r[-1]) >= 60 for r in rows)
+    assert len(page(client, "/bought-together?limit=3").tables["bought-together"]) == 3
+    assert len(page(client, "/suppliers-members?limit=4").tables["top-members"]) == 4
+
+
+def test_filters_with_no_rows_say_so(client):
+    html = get_html(client, "/bought-together?min_times=1000")
+    assert "No pair was bought together that often. Try a lower number." in html
+    assert Page(html).tables["bought-together"] == []
+    html = get_html(client, "/reports?start=2026-12-01&end=2026-12-31")
+    assert html.count("No rows for these filters.") == 2  # profit, employee ranking
+    assert '<p class="empty-box">No sales for these filters.</p>' in html
+    assert 'id="time-of-day-grid"' not in html
+    html = get_html(client, "/suppliers-members?start=2026-12-01&end=2026-12-31")
+    assert "No member bought anything in these dates." in html
+    assert Page(html).tables["top-members"] == []
+
+
+# ---------------------------------------------------------------- dashboard
+
+def test_dashboard_tiles_add_up_the_stores(client):
+    html = get_html(client, "/")
+    totals = api(client, "/api/dashboard")["totals"]["rows"]
+    tiles = dict(re.findall(r'data-total="(\w+)">([^<]+)<', html))
+    assert tiles["checkouts"] == f'{sum(r["checkouts"] for r in totals):,}'
+    assert tiles["units"] == f'{sum(r["units_sold"] for r in totals):,}'
+    assert tiles["revenue"] == f'NT${sum(r["revenue"] for r in totals):,.0f}'
+    assert tiles["profit"] == f'NT${sum(r["profit"] for r in totals):,.0f}'
+    assert len(Page(html).tables["store-totals"]) == 5
+
+
+def test_dashboard_chart(client):
+    html = get_html(client, "/")
+    by_hour = {r["hour"]: r for r in api(client, "/api/dashboard")["by_hour"]["rows"]}
+    columns = re.findall(r'<g class="col[^"]*"[^>]*?data-tip-value="([^"]+)"\s+data-tip-label="([^"]+)"', html)
+    assert len(columns) == 24, "one column per hour, empty hours included"
+    assert html.count('role="img" tabindex="0"') == 1, "the chart is one Tab stop; arrow keys move within it"
+    assert html.count('role="img" tabindex="-1"') == 23
+    peak_hour = max(by_hour, key=lambda h: (by_hour[h]["revenue"], -h))
+    peak = by_hour[peak_hour]
+    assert columns[peak_hour][0] == f'NT${peak["revenue"]:,.0f}'
+    assert unescape(columns[peak_hour][1]).startswith(f"{peak_hour:02d}:00–{(peak_hour + 1) % 24:02d}:00")
+    assert html.count('class="peak-label"') == 1
+    # The table view lists the same 24 hours.
+    table = html.split('class="table-view"')[1].split("</table>")[0]
+    assert table.count("<tr><td>") == 24
+
+
+def test_dashboard_store_filter_and_empty_day(client):
+    p = page(client, "/?store_id=3")
+    assert [r[0] for r in p.tables["store-totals"]] == ["QuickMart Fengjia"]
+    html = get_html(client, "/?day=2026-12-25")
+    assert "No sales on this day" in html
+    assert "<svg" not in html.split('id="by-hour"')[1].split("</section>")[0]
+
+
+# ---------------------------------------------------------------- checkout page
+
+def test_checkout_page_lists_the_stores_products(client):
+    p = page(client, "/checkout")
+    products = api(client, "/api/stores/1/products")["rows"]
+    assert len(p.products) == len(products) == 60
+    by_id = {int(r["data-id"]): r for r in p.products}
+    for product in products:
+        row = by_id[product["product_id"]]
+        assert row["data-name"] == product["product_name"]
+        assert int(row["data-stock"]) == product["in_stock"]
+        assert float(row["data-price"]) == float(product["unit_price"])
+    assert selected(p.selects["store_id"]) == ["1"]
+    cashiers = [o["value"] for o in p.selects["employee_id"]]
+    assert cashiers == [str(e["employee_id"]) for e in api(client, "/api/stores/1/employees")["rows"]]
+    assert p.selects["member_id"][0]["value"] == "" and len(p.selects["member_id"]) == 101
+
+
+def test_checkout_page_for_another_store(client):
+    html = get_html(client, "/checkout?store_id=4")
+    assert 'data-store-id="4"' in html and 'data-api="/api/checkout"' in html
+    assert selected(Page(html).selects["store_id"]) == ["4"]
+    assert 'href="/restock?store_id=4"' in html
+
+
+@pytest.mark.usefixtures("reset_db")
+def test_sale_shows_up_on_the_pages(client):
+    """The demo: sell 10 Green Tea at store 1, and the pages show the new stock."""
+    def green_tea_row(url):
+        return next(r for r in page(client, url).tables["restock-alerts"] if r[0] == "Green Tea 600ml")
+
+    def tile(name):
+        return re.search(rf'data-total="{name}">([^<]+)<', get_html(client, "/")).group(1)
+
+    with pytest.raises(StopIteration):
+        green_tea_row("/restock?store_id=1")
+    revenue_before = tile("revenue")
+    res = client.post("/api/checkout", json={
+        "store_id": 1, "employee_id": 3, "member_id": None, "payment_method": "Cash",
+        "items": [{"product_id": GREEN_TEA, "quantity": 10}]})
+    assert res.status_code == 201, res.get_json()
+    assert res.get_json()["total"] == 250
+
+    assert green_tea_row("/restock?store_id=1")[:3] == ["Green Tea 600ml", "22", "24"]
+    row = next(r for r in page(client, "/checkout").products if r["data-id"] == str(GREEN_TEA))
+    assert row["data-stock"] == "22"
+    before = int(revenue_before.removeprefix("NT$").replace(",", ""))
+    assert tile("revenue") == f"NT${before + 250:,}"
+
+
+@pytest.mark.usefixtures("reset_db")
+def test_names_are_escaped(client, conn):
+    with conn.cursor() as cur:
+        cur.execute("UPDATE Member SET name = %s WHERE member_id = 1", ('<b>Bold</b> & "Co"',))
+    html = get_html(client, "/checkout")
+    assert "<b>Bold</b>" not in html
+    assert "&lt;b&gt;Bold&lt;/b&gt; &amp; &#34;Co&#34;" in html
+
+
+# ---------------------------------------------------------------- errors
+
+@pytest.mark.parametrize("url, status, message", [
+    ("/nope", 404, "Not found"),
+    ("/restock?store_id=99", 404, "There is no store 99."),
+    ("/checkout?store_id=99", 404, "There is no store 99."),
+    ("/restock?as_of=yesterday", 400, '"as_of" must be a date like 2026-11-30.'),
+    ("/reports?start=2026-11-30&end=2026-11-01", 400, "start"),
+    ("/bought-together?limit=0", 400, "limit"),
+    ("/suppliers-members?limit=abc", 400, "limit"),
+])
+def test_page_errors_are_html(client, url, status, message):
+    html = unescape(get_html(client, url, status))
+    assert message in html
+    assert f"Error {status}" in html and 'href="/"' in html
+    assert "Show SQL" not in html
+
+
+def test_api_errors_stay_json(client):
+    for url, status in [("/api/nope", 404), ("/api/reports/restock-alerts?as_of=yesterday", 400),
+                        ("/api/stores/99/products", 404), ("/api/stores/99/employees", 404)]:
+        res = client.get(url)
+        assert res.status_code == status and res.is_json and res.get_json()["error"]
+
+
+def test_wrong_method_is_405(client):
+    res = client.post("/restock")
+    assert res.status_code == 405 and res.mimetype == "text/html"
+    assert client.get("/api/checkout").status_code == 405
+
+
+def test_database_down(client, monkeypatch):
+    monkeypatch.setenv("DB_PORT", "1")  # nothing listens there
+    html = unescape(get_html(client, "/restock", 503))
+    assert "Can't reach the database" in html and "Try again" in html and "webapp/.env" in html
+    res = client.get("/api/stores")
+    assert res.status_code == 503 and "webapp/.env" in res.get_json()["error"]
+
+
+def test_static_files(client):
+    for url in ["/static/style.css", "/static/app.js", "/static/checkout.js", "/static/favicon.svg"]:
+        res = client.get(url)
+        assert res.status_code == 200 and res.data, url
+        res.close()

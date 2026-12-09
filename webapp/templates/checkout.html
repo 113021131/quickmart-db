@@ -1,0 +1,128 @@
+{% extends "base.html" %}
+{% from "_macros.html" import sql_box, store_select, stock_badge %}
+{% block title %}Checkout{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='checkout.js') }}" defer></script>{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Checkout</h1>
+  <p class="lede">Ring up a sale at {{ store.store_name }}. Completing it saves the sale and lowers the stock in one transaction.</p>
+</div>
+
+<form class="filters" id="store-form" method="get" action="{{ url_for('pages.checkout') }}">
+  {{ store_select(stores, store, all_label=None, autosubmit=False) }}
+  <button class="btn" type="submit">Switch store</button>
+</form>
+
+<noscript><p class="notice notice-critical">The checkout needs JavaScript. Turn it on in your browser and reload the page.</p></noscript>
+
+<form id="checkout-form" class="pos" novalidate autocomplete="off"
+      data-store-id="{{ store.store_id }}"
+      data-api="{{ url_for('api_checkout') }}">
+
+  <section class="card pos-products" aria-labelledby="products-title">
+    <div class="card-head card-head-row">
+      <div>
+        <h2 id="products-title">Products</h2>
+        <p class="sub">Everything {{ store.store_name }} stocks. Use + and − or type a quantity.</p>
+      </div>
+      <label class="search">
+        <span class="visually-hidden">Find a product</span>
+        <input type="search" id="product-search" placeholder="Find a product or barcode" autocomplete="off">
+      </label>
+    </div>
+    <div class="table-wrap">
+      <table class="data pos-table" id="products">
+        <thead>
+          <tr>
+            <th scope="col">Product</th>
+            <th scope="col" class="money">Price</th>
+            <th scope="col" class="num">In stock</th>
+            <th scope="col" class="qty-col">Quantity</th>
+          </tr>
+        </thead>
+        {%- for category, items in products.rows|groupby("category_name") %}
+        <tbody data-category>
+          <tr class="group-row"><th scope="colgroup" colspan="4">{{ category }}</th></tr>
+          {%- for p in items %}
+          <tr data-product data-id="{{ p.product_id }}" data-name="{{ p.product_name }}" data-barcode="{{ p.barcode }}"
+              data-price="{{ p.unit_price }}" data-stock="{{ p.in_stock }}" data-reorder="{{ p.reorder_level }}">
+            <th scope="row"><span class="pname">{{ p.product_name }}</span><span class="pprice">{{ p.unit_price|money }}</span><span class="barcode">{{ p.barcode }}</span></th>
+            <td class="money">{{ p.unit_price|money }}</td>
+            <td class="num stock-cell"><span data-stock-badge>{{ stock_badge(p.in_stock, p.reorder_level) }}</span> <span data-stock-text>{{ p.in_stock|num }}</span></td>
+            <td class="qty-col">
+              <div class="stepper">
+                <button type="button" class="step" data-step="-1" aria-label="One fewer {{ p.product_name }}">−</button>
+                <input type="number" min="0" max="100" step="1" value="0" inputmode="numeric" data-qty aria-label="Quantity of {{ p.product_name }}">
+                <button type="button" class="step" data-step="1" aria-label="One more {{ p.product_name }}">+</button>
+              </div>
+            </td>
+          </tr>
+          {%- endfor %}
+        </tbody>
+        {%- endfor %}
+      </table>
+    </div>
+    <p class="no-match" data-no-match hidden>No product matches “<span data-no-match-text></span>”.</p>
+    {{ sql_box(products, "SQL for this list") }}
+    <div class="pos-bar" data-pos-bar hidden>
+      <p><strong data-bar-total>NT$0</strong> <span data-bar-count></span></p>
+      <a class="btn btn-primary" href="#sale">Go to sale</a>
+    </div>
+  </section>
+
+  <aside class="card pos-sale" id="sale" aria-labelledby="sale-title">
+    <h2 id="sale-title">Current sale</h2>
+    <label class="field">
+      <span class="field-label">Cashier</span>
+      <select name="employee_id">
+        {%- for e in employees %}
+        <option value="{{ e.employee_id }}" data-name="{{ e.name }}">{{ e.name }} ({{ e.position }})</option>
+        {%- endfor %}
+      </select>
+    </label>
+    {% if not employees %}<p class="notice notice-critical">This store has no employees, so it can't make a sale.</p>{% endif %}
+    <div class="field">
+      <label class="field-label" for="member-card">Member card</label>
+      <input id="member-card" type="text" autocomplete="off" spellcheck="false"
+             aria-describedby="member-card-note" data-member-card>
+      <p class="field-note" id="member-card-note" data-member-card-note>Scan the barcode in the member app, or type the number under it.</p>
+    </div>
+    <label class="field">
+      <span class="field-label">Member</span>
+      <select name="member_id">
+        <option value="">Walk-in customer (no member)</option>
+        {%- for m in members %}
+        <option value="{{ m.member_id }}" data-name="{{ m.name }}" data-card="{{ member_number(m.member_id) }}">{{ m.name }} · {{ m.phone }}</option>
+        {%- endfor %}
+      </select>
+    </label>
+    <fieldset class="field">
+      <legend class="field-label">Payment</legend>
+      <div class="segmented">
+        {%- for method in payment_methods %}
+        <label><input type="radio" name="payment_method" value="{{ method }}"{% if loop.first %} checked{% endif %}><span>{{ method }}</span></label>
+        {%- endfor %}
+      </div>
+    </fieldset>
+
+    <div class="cart" aria-live="polite">
+      <p class="cart-empty" data-cart-empty>No products yet. Press + next to a product to add it.</p>
+      <ul class="cart-lines" data-cart-lines></ul>
+      <p class="cart-total"><span>Total</span><strong data-cart-total>NT$0</strong></p>
+    </div>
+    <p class="notice notice-critical" data-message role="alert" hidden></p>
+    <button type="submit" class="btn btn-primary btn-block" data-submit disabled>Complete sale</button>
+    <p class="last-sale" data-last-sale hidden>
+      Last sale <span data-last-sale-text></span> · <button type="button" class="link-button" data-open-receipt>View receipt</button>
+    </p>
+  </aside>
+</form>
+
+<dialog class="receipt" id="receipt" aria-labelledby="receipt-title">
+  <div class="receipt-body" data-receipt-body></div>
+  <div class="receipt-actions">
+    <a class="btn" href="{{ url_for('pages.restock', store_id=store.store_id) }}">See Restock alerts</a>
+    <form method="dialog"><button class="btn btn-primary" type="submit">New sale</button></form>
+  </div>
+</dialog>
+{% endblock %}

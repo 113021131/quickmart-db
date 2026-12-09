@@ -1,0 +1,113 @@
+{# Building blocks shared by the pages. Import them with
+   {% from "_macros.html" import sql_box, data_table %} #}
+
+
+{# The "Show SQL" button: the exact SQL MySQL ran, with a Copy button. #}
+{% macro sql_box(report, label="SQL") %}
+<details class="sql">
+  <summary>
+    <span class="when-closed">Show {{ label }}</span><span class="when-open">Hide {{ label }}</span>
+    <span class="sql-count">{{ report.row_count|num }} row{{ "" if report.row_count == 1 else "s" }}</span>
+  </summary>
+  <div class="sql-body">
+    <button type="button" class="btn btn-small copy" data-copy>Copy</button>
+    <pre><code>{{ report.sql }}</code></pre>
+  </div>
+</details>
+{% endmacro %}
+
+
+{# A table of query results.
+   columns:  a list of col("key", "Label", fmt, bar=...) from pages.py
+   group:    a column whose value starts a new group (e.g. "store_name"); it becomes a
+             heading row instead of a column
+   numbered: add a # column (1, 2, 3, ...) #}
+{% macro data_table(report, columns, group=None, numbered=False, id=None, empty="No rows for these filters.") %}
+{%- set shown = columns|rejectattr("key", "equalto", group)|list if group else columns -%}
+{%- set width = shown|length + (1 if numbered else 0) -%}
+{%- set value_widths = bar_value_widths(report.rows, shown) -%}
+<div class="table-wrap">
+  <table class="data"{% if id %} id="{{ id }}"{% endif %}>
+    <thead>
+      <tr>
+        {%- if numbered %}<th scope="col" class="num">#</th>{% endif %}
+        {%- for c in shown %}<th scope="col" class="{{ c.fmt }}{% if c.bar %} has-bar{% endif %}">{{ c.label }}</th>{% endfor %}
+      </tr>
+    </thead>
+    <tbody>
+      {%- set ns = namespace(group_value=None) %}
+      {%- for row in report.rows %}
+      {%- if group and (loop.first or row[group] != ns.group_value) %}
+      <tr class="group-row"><th scope="colgroup" colspan="{{ width }}">{{ row[group] }}</th></tr>
+      {%- set ns.group_value = row[group] %}
+      {%- endif %}
+      <tr data-row>
+        {%- if numbered %}<td class="num">{{ loop.index }}</td>{% endif %}
+        {%- for c in shown %}
+        <td class="{{ c.fmt }}{% if c.strong %} strong{% endif %}{% if c.bar %} has-bar{% endif %}">{{ cell(row, c, report.rows, value_widths.get(c.key)) }}</td>
+        {%- endfor %}
+      </tr>
+      {%- else %}
+      <tr><td class="empty" colspan="{{ width }}">{{ empty }}</td></tr>
+      {%- endfor %}
+    </tbody>
+  </table>
+</div>
+{% endmacro %}
+
+
+{% macro cell(row, c, rows, value_width=None) -%}
+{%- set value = row[c.key] -%}
+{%- if c.bar == "meter" -%}
+<span class="barcell"><span class="bar-track meter"><span class="bar" style="width: {{ bar_width(value, 100) }}%"></span></span><span class="bar-value" style="min-width: {{ value_width }}ch">{{ value|fmt(c.fmt, c.decimals) }}</span></span>
+{%- elif c.bar -%}
+<span class="barcell"><span class="bar-track"><span class="bar" style="width: {{ bar_width(value, rows|map(attribute=c.key)|max) }}%"></span></span><span class="bar-value" style="min-width: {{ value_width }}ch">{{ value|fmt(c.fmt, c.decimals) }}</span></span>
+{%- elif c.fmt == "stock" -%}
+{% if value <= 0 %}<span class="badge badge-critical"><span class="badge-icon" aria-hidden="true"></span>Out of stock</span> {% endif %}{{ value|num(c.decimals) }}
+{%- else -%}
+{{ value|fmt(c.fmt, c.decimals) }}
+{%- endif -%}
+{%- endmacro %}
+
+
+{# Filter inputs. They keep the names the JSON API uses: store_id, start, end, ... #}
+{% macro store_select(stores, selected, all_label="All stores", autosubmit=True) %}
+<label class="field">
+  <span class="field-label">Store</span>
+  <select name="store_id"{% if autosubmit %} data-autosubmit{% endif %}>
+    {%- if all_label %}<option value="">{{ all_label }}</option>{% endif %}
+    {%- for s in stores %}
+    <option value="{{ s.store_id }}"{% if selected and s.store_id == selected.store_id %} selected{% endif %}>{{ s.store_name }}</option>
+    {%- endfor %}
+  </select>
+</label>
+{% endmacro %}
+
+
+{% macro date_field(name, label, value) %}
+<label class="field">
+  <span class="field-label">{{ label }}</span>
+  <input type="date" name="{{ name }}" value="{{ value.isoformat() }}" required>
+</label>
+{% endmacro %}
+
+
+{% macro number_field(name, label, value, min=1, max=None) %}
+<label class="field field-narrow">
+  <span class="field-label">{{ label }}</span>
+  <input type="number" name="{{ name }}" value="{{ value }}" min="{{ min }}"{% if max %} max="{{ max }}"{% endif %} step="1" required>
+</label>
+{% endmacro %}
+
+
+{# "Out of stock" / "Low": a status color always comes with an icon and a word. #}
+{% macro stock_badge(in_stock, reorder_level) %}
+{%- if in_stock <= 0 -%}
+<span class="badge badge-critical" title="Nothing left on the shelf"><span class="badge-icon" aria-hidden="true"></span>Out of stock</span>
+{%- elif in_stock <= reorder_level -%}
+<span class="badge badge-warning" title="At or below the reorder level ({{ reorder_level }})"><span class="badge-icon" aria-hidden="true"></span>Low</span>
+{%- endif -%}
+{% endmacro %}
+
+
+{% macro qtag(number) %}<span class="qtag" title="Query {{ number }} in queries/queries.sql">{{ number }}</span>{% endmacro %}

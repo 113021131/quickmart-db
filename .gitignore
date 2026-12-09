@@ -7,6 +7,7 @@ webapp/config_local.py
 __pycache__/
 *.pyc
 .venv/
+.pytest_cache/
 venv/
 
 # Editors and OS

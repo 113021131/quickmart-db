@@ -13,9 +13,16 @@ Built-in patterns (so the queries have something to find):
 - Some stock is below its reorder level; some daily goods barely sell.
 - DailyNeeds Wholesale delivers late and short more often than other suppliers.
 
+For the customer app (webapp /app) it also writes app accounts, a few online orders and
+customer service chats. Every member has an account, email like liu.peiyu@example.com,
+and every sample account has the same password: quickmart (see webapp/README.md).
+These rows come from a second random generator, so they never change the rows above.
+
 Usage:  python generate_seed.py   ->  seed.sql
 """
+import hashlib
 import random
+import string
 from datetime import datetime, timedelta, date
 
 random.seed(2026)
@@ -307,6 +314,102 @@ for s in stores:
                 restock_items.append((rid, p[0], q, qr, p[6]))
             rid += 1
 
+# ---------------------------------------------------------------- customer app: accounts
+# Its own random generator: adding or changing these rows can't move the sales above.
+app_rng = random.Random(20261130)
+DEMO_PASSWORD = "quickmart"   # every sample account's password, written in webapp/README.md
+
+
+def password_hash(password):
+    """A hash in the format of werkzeug.security.generate_password_hash (scrypt with a
+    16-character salt), so the webpage's check_password_hash() accepts it. The salt comes
+    from app_rng, so every run writes the same hash."""
+    salt = "".join(app_rng.choice(string.ascii_letters + string.digits) for _ in range(16))
+    n, r, p = 2 ** 15, 8, 1
+    digest = hashlib.scrypt(password.encode(), salt=salt.encode(), n=n, r=r, p=p,
+                            maxmem=132 * n * r * p).hex()
+    return f"scrypt:{n}:{r}:{p}${salt}${digest}"
+
+
+def email_for(name, used):
+    """Liu Pei-Yu -> liu.peiyu@example.com. A second Chang Pei-Yu gets chang.peiyu2@..."""
+    surname, given = name.lower().split(" ", 1)
+    base = f"{surname}.{given.replace('-', '')}"
+    email, n = f"{base}@example.com", 1
+    while email in used:
+        n += 1
+        email = f"{base}{n}@example.com"
+    used.add(email)
+    return email
+
+
+customers = []  # (customer_id, name, email, password_hash, member_id, created_at)
+used_emails = set()
+for mid, name, phone, joined in members:          # every member signed up in the app
+    customers.append((mid, name, email_for(name, used_emails), password_hash(DEMO_PASSWORD), mid, joined))
+non_members = [                                    # app users without a member card
+    ("Kao Ting-Yu", datetime(2026, 11, 2, 19, 4, 37)),
+    ("Shih Yu-An", datetime(2026, 11, 10, 8, 31, 12)),
+    ("Peng Hsiao-Wen", datetime(2026, 11, 18, 21, 47, 5)),
+    ("Lo Chien-Hung", datetime(2026, 11, 24, 12, 15, 49)),
+    ("Hou Mei-Hua", datetime(2026, 11, 27, 17, 52, 26)),
+]
+for name, created in non_members:
+    customers.append((len(customers) + 1, name, email_for(name, used_emails),
+                      password_hash(DEMO_PASSWORD), None, created))
+member_of = {c[0]: c[4] for c in customers}
+
+# ---------------------------------------------------------------- customer app: online orders
+# Only open and cancelled orders: a completed order would need a new Sale, and the sales
+# above must stay exactly as they are. Store_Stock is the stock after these orders took
+# their items off the shelf (an order reserves its items when it is placed).
+MEMBER_PRICE_PCT = 90      # members pay 90% of the price, rounded down to a whole dollar
+DELIVERY_FEE = 60          # NT$; free for members
+order_specs = [
+    # customer, store, fulfilment, address, payment, status, placed, ready, cancelled, items
+    (102, 1, "Pickup", None, "Cash", "Placed",
+     datetime(2026, 11, 30, 7, 52, 10), None, None, [("Latte (M)", 1), ("Croissant", 1)]),
+    (17, 3, "Delivery", "No. 100, Wenhua Rd., Xitun Dist., Taichung", "LINE Pay", "Placed",
+     datetime(2026, 11, 30, 8, 5, 42), None, None, [("Potato Chips Original", 2), ("Cola 600ml", 2)]),
+    (85, 4, "Pickup", None, "Credit Card", "Ready",
+     datetime(2026, 11, 30, 7, 20, 3), datetime(2026, 11, 30, 7, 41, 26), None,
+     [("Ham & Egg Sandwich", 1), ("Americano (M)", 1)]),
+    (103, 2, "Delivery", "No. 18, Lane 5, Shuguang Rd., Wufeng Dist., Taichung", "Cash", "Cancelled",
+     datetime(2026, 11, 29, 21, 10, 55), None, datetime(2026, 11, 29, 21, 25, 12),
+     [("Braised Beef Noodles", 2), ("Tea Egg", 2)]),
+]
+online_orders, online_order_items = [], []
+for oid, (cust, store_id, how, address, pay, status, placed, ready, cancelled, items) in \
+        enumerate(sorted(order_specs, key=lambda o: o[6]), start=1):
+    is_member = member_of[cust] is not None
+    fee = DELIVERY_FEE if how == "Delivery" and not is_member else 0
+    online_orders.append((oid, cust, store_id, how, address, fee, pay, status, placed, ready, cancelled, None))
+    for name, qty in sorted(items, key=lambda i: prod_id_by_name[i[0]]):
+        price = prod_by_id[prod_id_by_name[name]][5]
+        paid = price * MEMBER_PRICE_PCT // 100 if is_member else price
+        online_order_items.append((oid, prod_id_by_name[name], qty, paid))
+
+# ---------------------------------------------------------------- customer app: chats
+warmers = next(q for (s_id, p_id, q, rl) in store_stock
+               if s_id == 4 and p_id == prod_id_by_name["Hand Warmer Pack"])
+chat_specs = [
+    # customer, employee (None = the customer wrote it), text, sent, read
+    (87, None, "Hi! Do you have hand warmers at the Taichung Station store?",
+     datetime(2026, 11, 29, 19, 12, 4), datetime(2026, 11, 29, 19, 15, 40)),
+    (87, 14, f"Hi Pei-Yu! Yes, Taichung Station has {warmers} Hand Warmer Packs right now.",
+     datetime(2026, 11, 29, 19, 16, 22), datetime(2026, 11, 29, 19, 20, 9)),
+    (87, None, "Great, thank you! I'll pick some up tonight.",
+     datetime(2026, 11, 29, 19, 20, 51), datetime(2026, 11, 29, 19, 23, 2)),
+    (17, None, "Do online orders earn points too?",
+     datetime(2026, 11, 29, 18, 30, 14), datetime(2026, 11, 29, 18, 33, 0)),
+    (17, 2, "Yes! When you pick up or receive the order, it earns points like any purchase: "
+            "1 point for every full NT$50.",
+     datetime(2026, 11, 29, 18, 34, 37), datetime(2026, 11, 29, 18, 40, 11)),
+    (101, None, "Hi, can I pay with EasyCard when I pick up an online order?",
+     datetime(2026, 11, 30, 7, 58, 31), None),
+]
+chat_messages = [(mid, *m) for mid, m in enumerate(sorted(chat_specs, key=lambda m: m[3]), start=1)]
+
 # ---------------------------------------------------------------- write SQL
 def sql(v):
     if v is None:
@@ -351,6 +454,15 @@ parts = [
                               "received_at", "status"], restocks),
     inserts("Restock_Item", ["restock_id", "product_id", "quantity_ordered", "quantity_received",
                              "unit_cost"], restock_items),
+    "-- The customer app. Every sample account's password is: quickmart\n",
+    inserts("Customer", ["customer_id", "name", "email", "password_hash", "member_id", "created_at"],
+            customers),
+    inserts("Online_Order", ["order_id", "customer_id", "store_id", "fulfilment", "delivery_address",
+                             "delivery_fee", "payment_method", "status", "placed_at", "ready_at",
+                             "cancelled_at", "sale_id"], online_orders),
+    inserts("Online_Order_Item", ["order_id", "product_id", "quantity", "unit_price"], online_order_items),
+    inserts("Chat_Message", ["message_id", "customer_id", "employee_id", "body", "sent_at", "read_at"],
+            chat_messages),
     "SET FOREIGN_KEY_CHECKS = 1;\n",
 ]
 with open("seed.sql", "w", encoding="utf-8") as f:
@@ -359,3 +471,5 @@ with open("seed.sql", "w", encoding="utf-8") as f:
 print(f"stores={len(stores)} employees={len(employees)} products={len(products)} members={len(members)}")
 print(f"store_stock={len(store_stock)} (below reorder: {below}) sales={len(sales)} sale_items={len(sale_items)}")
 print(f"restock_orders={len(restocks)} restock_items={len(restock_items)}")
+print(f"customers={len(customers)} online_orders={len(online_orders)} "
+      f"online_order_items={len(online_order_items)} chat_messages={len(chat_messages)}")

@@ -1,0 +1,95 @@
+{% extends "app/base.html" %}
+{% from "app/_ui.html" import icon, store_chip, stock_line %}
+{% block title %}Check out{% endblock %}
+{% block content %}
+{%- set field = error.field if error else None %}
+<header class="screen-head">
+  <a class="back" href="{{ url_for('customer.cart') }}">{{ icon("back") }}Cart</a>
+  <h1>Check out</h1>
+</header>
+
+{%- if error %}
+<div class="notice is-error" role="alert">
+  <p>{{ error.message }}</p>
+  {%- if error.details and error.details.short %}
+  <ul>
+    {%- for s in error.details.short %}
+    <li>{{ s.product_name or "A product" }}: you want {{ s.wanted }}, {{ "it isn't sold there" if s.product_name is none else ("none left" if s.in_stock <= 0 else s.in_stock ~ " left") }}.</li>
+    {%- endfor %}
+  </ul>
+  <p><a href="{{ url_for('customer.cart') }}">Change your cart</a> or <a href="{{ url_for('customer.stores', next=url_for('customer.checkout')) }}">choose another store</a>.</p>
+  {%- endif %}
+</div>
+{%- endif %}
+
+<form class="checkout" method="post" action="{{ url_for('customer.checkout') }}" data-checkout>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <div class="checkout-main">
+    <fieldset class="choices"{% if field == "fulfilment" %} aria-invalid="true"{% endif %}>
+      <legend>How do you want it?</legend>
+      <label class="choice">
+        <input type="radio" name="fulfilment" value="Pickup"{% if form.fulfilment != "Delivery" %} checked{% endif %}>
+        <span class="choice-body">{{ icon("bag") }}<span class="choice-title">Pick it up</span>
+          <span class="choice-sub">At {{ store.store_name|store_short }}. Free.</span></span>
+      </label>
+      <label class="choice">
+        <input type="radio" name="fulfilment" value="Delivery"{% if form.fulfilment == "Delivery" %} checked{% endif %}>
+        <span class="choice-body">{{ icon("truck") }}<span class="choice-title">Delivery</span>
+          <span class="choice-sub">From {{ store.store_name|store_short }}. {% if is_member() %}Free for members.{% else %}{{ delivery_fee|money }}, free for members.{% endif %}</span></span>
+      </label>
+    </fieldset>
+
+    <div class="field" data-delivery-only>
+      <label class="field-label" for="address">Delivery address</label>
+      <input id="address" name="address" type="text" autocomplete="street-address" maxlength="200" value="{{ form.address }}"
+             {%- if field == "address" %} aria-invalid="true" aria-describedby="address-error" autofocus{% else %} aria-describedby="address-note"{% endif %}>
+      {%- if field == "address" %}
+      <p class="field-error" id="address-error">{{ error.message }}</p>
+      {%- else %}
+      <p class="field-note" id="address-note">Only needed for delivery. Street, number and district, in Taichung.</p>
+      {%- endif %}
+    </div>
+
+    <div class="field">
+      <p class="field-label">Store</p>
+      {{ store_chip(store, back=url_for('customer.checkout')) }}
+    </div>
+
+    <fieldset class="choices choices-small">
+      <legend>How will you pay?</legend>
+      {%- for method in payment_methods %}
+      <label class="choice">
+        <input type="radio" name="payment" value="{{ method }}"{% if form.payment == method %} checked{% endif %}>
+        <span class="choice-body"><span class="choice-title">{{ "Cash" if method == "Cash" else method }}</span>
+          <span class="choice-sub">{{ "Pay when you get your order" if method == "Cash" else "Pay now in the app" }}</span></span>
+      </label>
+      {%- endfor %}
+      <p class="field-note">This is a class project: no money is charged, whichever you choose.</p>
+    </fieldset>
+  </div>
+
+  <aside class="summary" aria-labelledby="summary-title">
+    <h2 id="summary-title">Your order</h2>
+    <ul class="summary-lines">
+      {%- for l in lines %}
+      <li><span>{{ l.quantity }} × {{ l.product_name }}</span><span>{{ l.amount|money }}</span>
+        {%- if not l.enough %}<span class="cart-short">{{ stock_line(l.in_stock, l.reorder_level) }}</span>{% endif %}</li>
+      {%- endfor %}
+    </ul>
+    {%- for how, s in sums.items() %}
+    <dl class="sums" data-sums-for="{{ how }}"{% if (form.fulfilment == "Delivery") != (how == "Delivery") %} hidden{% endif %}>
+      <div><dt>{{ s.units|num }} {{ "item" if s.units == 1 else "items" }}</dt><dd>{{ s.shelf|money }}</dd></div>
+      {%- if is_member() %}
+      <div class="sums-discount"><dt>Member discount, 10%</dt><dd>{{ (-s.discount)|money }}</dd></div>
+      {%- endif %}
+      <div><dt>{{ how }}</dt><dd>{{ s.fee|money if s.fee else "Free" }}</dd></div>
+      <div class="sums-total"><dt>Total</dt><dd>{{ s.total|money }}</dd></div>
+    </dl>
+    {%- endfor %}
+    {%- if is_member() %}
+    <p class="small-print">This order earns {{ sums.Pickup.points|num }} {{ "point" if sums.Pickup.points == 1 else "points" }}.</p>
+    {%- endif %}
+    <button type="submit" class="btn btn-primary btn-block">Place order</button>
+  </aside>
+</form>
+{% endblock %}

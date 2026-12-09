@@ -1,0 +1,26 @@
+{# Pieces shared by the staff pages of the customer app (Online orders, Customer service). #}
+
+{# Messages after an action, and the SQL of that action. #}
+{% macro action_result(done_sql) -%}
+{%- if not request.headers.get("X-Live") %}
+{%- for category, message in get_flashed_messages(with_categories=True) %}
+<p class="notice {{ 'notice-critical' if category == 'error' else 'notice-good' }}" role="{{ 'alert' if category == 'error' else 'status' }}">{{ message }}</p>
+{%- endfor %}
+{%- endif %}
+{%- if done_sql %}
+<details class="sql sql-done">
+  <summary><span class="when-closed">Show the SQL of what you just did</span><span class="when-open">Hide the SQL</span>
+    <span class="sql-count">{{ done_sql.title }}: {{ done_sql.statements }} statements, one transaction</span></summary>
+  <div class="sql-body">
+    <button type="button" class="btn btn-small copy" data-copy>Copy</button>
+    <pre><code>{{ done_sql.sql }}</code></pre>
+  </div>
+</details>
+{%- endif %}
+{%- endmacro %}
+
+
+{# The time of day, or the day too when it isn't today. #}
+{% macro clock(moment) -%}
+<time datetime="{{ moment.isoformat() }}">{% if moment.date() == today %}{{ moment.strftime("%H:%M") }}{% else %}{{ moment.day }} {{ moment.strftime("%b, %H:%M") }}{% endif %}</time>
+{%- endmacro %}

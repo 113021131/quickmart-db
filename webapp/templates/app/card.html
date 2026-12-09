@@ -1,0 +1,52 @@
+{% extends "app/base.html" %}
+{% from "app/_ui.html" import icon, card_face, receipt_link %}
+{% block title %}Member card{% endblock %}
+{% block content %}
+<header class="screen-head">
+  <h1>Member card</h1>
+</header>
+
+<div class="card-page">
+  <div class="card-col">
+    <section class="mcard" aria-label="Your member card">
+      {{ card_face(g.member, number=False) }}
+      <div class="mcard-scan">
+        {#- 2 screen pixels per bar module, so every bar has a crisp edge. #}
+        <svg class="barcode" width="{{ barcode.width * 2 }}" height="96" viewBox="0 0 {{ barcode.width }} {{ barcode.height }}"
+             preserveAspectRatio="none" shape-rendering="crispEdges" role="img" aria-label="Barcode of member number {{ number }}">
+          <path d="{{ barcode.path }}"/>
+        </svg>
+        <p class="mcard-scan-number">{{ number }}</p>
+      </div>
+    </section>
+    <p class="hint">Show this barcode at the counter to collect points. If the scanner can't read it, turn your screen brightness up.</p>
+  </div>
+
+  <div class="card-col">
+    <section class="block" aria-labelledby="points-title">
+      <h2 id="points-title">Points</h2>
+      <dl class="list stats">
+        <div class="list-row"><dt>{{ this_month.name }} so far</dt><dd>{{ this_month.points|num }}</dd></div>
+        <div class="list-row"><dt>{{ last_month.name }}</dt><dd>{{ last_month.points|num }}</dd></div>
+        <div class="list-row stats-total"><dt>All your points</dt><dd>{{ g.member.points|num }}</dd></div>
+      </dl>
+      <p class="block-note">Every full NT$50 in one purchase earns 1 point, so NT$99 earns 1 point and NT$100 earns 2. Orders in the app count once you have them.</p>
+    </section>
+
+    <section class="block" aria-labelledby="recent-title">
+      <div class="block-head">
+        <h2 id="recent-title">Latest points</h2>
+        {%- if recent.rows %}<a href="{{ url_for('member.receipts') }}">All receipts</a>{% endif %}
+      </div>
+      <ul class="list">
+        {%- for r in recent.rows %}
+        <li>{{ receipt_link(r) }}</li>
+        {%- else %}
+        <li class="list-empty">No points yet. They show up here after your first purchase.</li>
+        {%- endfor %}
+      </ul>
+      <p class="block-note"><a href="{{ url_for('member.insights') }}">See where your money goes</a></p>
+    </section>
+  </div>
+</div>
+{% endblock %}

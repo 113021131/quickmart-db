@@ -1,0 +1,74 @@
+{% extends "app/base.html" %}
+{% from "app/_ui.html" import icon, product_art, stock_line, store_chip %}
+{% from "app/_cart_line.html" import qty_form with context %}
+{% block title %}Cart{% endblock %}
+{% block content %}
+<header class="screen-head">
+  <h1>Your cart</h1>
+  {{ store_chip(store, back=url_for('customer.cart')) }}
+</header>
+
+<div id="cart-view" data-swap>
+{%- if lines %}
+{%- set short = lines|rejectattr("enough")|list %}
+<div class="cart">
+  <section class="cart-lines" aria-labelledby="lines-title">
+    <h2 id="lines-title" class="visually-hidden">Products in your cart</h2>
+    <ul class="cart-list">
+      {%- for l in lines %}
+      <li class="cart-line" id="line-{{ l.product_id }}">
+        {{ product_art(l.category_id) }}
+        <div class="cart-main">
+          <a class="cart-name" href="{{ url_for('customer.product', product_id=l.product_id) }}">{{ l.product_name }}</a>
+          <span class="row-sub">{{ l.price|money }} each{% if is_member() %}, member price{% endif %}</span>
+          {%- if not l.enough %}
+          <span class="cart-short">{{ stock_line(l.in_stock, l.reorder_level) }} at {{ store.store_name|store_short }}</span>
+          {%- endif %}
+        </div>
+        <div class="qty" role="group" aria-label="Quantity of {{ l.product_name }}">
+          {{ qty_form(l, l.quantity - 1, "One less " ~ l.product_name, "minus", disabled=l.quantity <= 1) }}
+          <span class="qty-value">{{ l.quantity }}</span>
+          {{ qty_form(l, l.quantity + 1, "One more " ~ l.product_name, "plus", disabled=l.quantity >= 20) }}
+        </div>
+        <span class="cart-amount">{{ l.amount|money }}</span>
+        {{ qty_form(l, 0, "Remove " ~ l.product_name, "remove") }}
+      </li>
+      {%- endfor %}
+    </ul>
+  </section>
+
+  <aside class="summary" aria-labelledby="summary-title">
+    <h2 id="summary-title">Summary</h2>
+    <dl class="sums">
+      <div><dt>{{ sums.units|num }} {{ "item" if sums.units == 1 else "items" }}</dt><dd>{{ sums.shelf|money }}</dd></div>
+      {%- if is_member() %}
+      <div class="sums-discount"><dt>Member discount, 10%</dt><dd>{{ (-sums.discount)|money }}</dd></div>
+      {%- endif %}
+      <div><dt>Delivery</dt><dd>{{ "Free" if is_member() else "Free with pickup" }}</dd></div>
+      <div class="sums-total"><dt>Total</dt><dd>{{ sums.subtotal|money }}</dd></div>
+    </dl>
+    {%- if is_member() %}
+    <p class="small-print">You'll earn {{ sums.points|num }} {{ "point" if sums.points == 1 else "points" }} when you get this order.</p>
+    {%- elif sums.member_saving %}
+    <p class="member-nudge">Members would pay {{ (sums.subtotal - sums.member_saving)|money }} for this, and get free delivery. <a href="{{ url_for('member.membership') }}">Join for free</a></p>
+    {%- endif %}
+    {%- if short %}
+    <p class="notice is-error">{{ store.store_name|store_short }} doesn't have enough of {{ "this" if short|length == 1 else "these" }}: {{ short|map(attribute="product_name")|join(", ") }}. Lower the quantity, or choose another store.</p>
+    {%- endif %}
+    {%- if g.customer %}
+    <a class="btn btn-primary btn-block" href="{{ url_for('customer.checkout') }}">Check out</a>
+    {%- else %}
+    <a class="btn btn-primary btn-block" href="{{ url_for('customer.sign_in', next=url_for('customer.checkout')) }}">Log in to order</a>
+    <p class="small-print center">New here? <a href="{{ url_for('customer.sign_up', next=url_for('customer.checkout')) }}">Create an account</a>. Your cart stays as it is.</p>
+    {%- endif %}
+  </aside>
+</div>
+{%- else %}
+<div class="empty-state">
+  {{ icon("cart") }}
+  <p>Your cart is empty.</p>
+  <a class="btn btn-primary" href="{{ url_for('customer.shop') }}">Go to the shop</a>
+</div>
+{%- endif %}
+</div>
+{% endblock %}
