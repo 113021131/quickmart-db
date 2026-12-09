@@ -1,0 +1,41 @@
+{% extends "app/base.html" %}
+{% from "app/_ui.html" import icon %}
+{% block title %}Chat{% endblock %}
+{% block content %}
+<div class="chat-page">
+<header class="screen-head">
+  <h1>Customer service</h1>
+  <p class="screen-sub">Ask about stock at a store, an order or your points. Store staff answer here, and new replies show up by themselves.</p>
+</header>
+
+<section class="chat" aria-labelledby="messages-title">
+  <h2 id="messages-title" class="visually-hidden">Messages</h2>
+  <ol class="messages" id="messages" data-live data-scroll-end>
+    {%- for m in messages %}
+    {%- if m.employee_id %}
+    <li class="msg msg-staff" id="m-{{ m.message_id }}" data-announce-key="{{ m.message_id }}" data-announce="{{ m.staff_name }} replied: {{ m.body }}">
+      <p class="msg-who">{{ m.staff_name }}, {{ m.staff_store|store_short }}</p>
+    {%- else %}
+    <li class="msg msg-mine" id="m-{{ m.message_id }}">
+      <p class="msg-who visually-hidden">You</p>
+    {%- endif %}
+      <p class="msg-body">{{ m.body }}</p>
+      <p class="msg-meta"><time datetime="{{ m.sent_at.isoformat() }}">{{ m.sent_at|when }}</time>
+        {%- if not m.employee_id and m.read_at %}<span class="msg-seen">{{ icon("check") }}Seen</span>{% endif %}</p>
+    </li>
+    {%- else %}
+    <li class="msg-empty">No messages yet. Write below: someone from a QuickMart store will answer.</li>
+    {%- endfor %}
+  </ol>
+
+  <form class="composer" method="post" action="{{ url_for('customer.chat') }}" data-chat-form>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label class="visually-hidden" for="body">Your message</label>
+    <textarea id="body" name="body" rows="2" maxlength="1000" placeholder="Write a message"
+              {%- if error %} aria-invalid="true" aria-describedby="body-error"{% endif %}{% if draft %} autofocus{% endif %}>{{ draft }}</textarea>
+    <button type="submit" class="btn btn-primary">{{ icon("send") }}Send</button>
+    <p class="field-error" id="body-error" data-chat-error{% if not error %} hidden{% endif %}>{{ error or "" }}</p>
+  </form>
+</section>
+</div>
+{% endblock %}

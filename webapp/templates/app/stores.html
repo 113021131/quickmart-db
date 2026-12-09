@@ -1,0 +1,35 @@
+{% extends "app/base.html" %}
+{% from "app/_ui.html" import icon %}
+{% block title %}Stores{% endblock %}
+{% block content %}
+<header class="screen-head">
+  <h1>Choose your store</h1>
+  <p class="screen-sub">Prices are the same everywhere. Your store decides the stock you see and where your order is packed.</p>
+</header>
+
+<ul class="list store-list">
+  {%- for s in stores %}
+  {%- set v = visits.get(s.store_id) %}
+  <li class="list-row store-row">
+    <span class="row-main">
+      <span class="row-title">{{ s.store_name|store_short }}{% if s.store_id == store.store_id %} <span class="tag">Your store</span>{% endif %}</span>
+      <span class="row-sub">{{ s.address }}, {{ s.city }}</span>
+      <span class="row-sub">{% if s.open_24h %}{{ icon("clock") }}Open 24 hours{% else %}{{ icon("clock") }}Open 07:00–23:00{% endif %}</span>
+      {%- if v %}<span class="row-sub">{% if v.visits %}You've shopped here {{ v.visits|num }} {{ "time" if v.visits == 1 else "times" }}, last {{ v.last_visit|when(inline=True) }}{% else %}You haven't shopped here yet{% endif %}</span>{% endif %}
+    </span>
+    <span class="row-end">
+      {%- if s.store_id == store.store_id %}
+      <span class="chosen">{{ icon("check") }}Chosen</span>
+      {%- else %}
+      <form method="post" action="{{ url_for('customer.stores') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="store_id" value="{{ s.store_id }}">
+        <input type="hidden" name="next" value="{{ next_page }}">
+        <button type="submit" class="btn btn-quiet btn-small">Choose<span class="visually-hidden"> {{ s.store_name|store_short }}</span></button>
+      </form>
+      {%- endif %}
+    </span>
+  </li>
+  {%- endfor %}
+</ul>
+{% endblock %}

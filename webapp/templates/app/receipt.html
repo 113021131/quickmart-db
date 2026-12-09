@@ -1,5 +1,5 @@
-{% extends "member/base.html" %}
-{% from "member/_ui.html" import icon %}
+{% extends "app/base.html" %}
+{% from "app/_ui.html" import icon %}
 {% block title %}Receipt {{ sale.sale_id }}{% endblock %}
 {% block content %}
 <header class="screen-head">
@@ -7,7 +7,7 @@
   <h1>Receipt {{ sale.sale_id }}</h1>
 </header>
 
-<article class="paper" aria-labelledby="paper-store">
+<article class="paper paper-receipt" aria-labelledby="paper-store">
   <header class="paper-head">
     <p class="paper-store" id="paper-store">{{ sale.store_name }}</p>
     <p>{{ sale.address }}, {{ sale.city }}</p>

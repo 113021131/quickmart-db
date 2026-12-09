@@ -7,6 +7,7 @@
   <link rel="icon" href="{{ url_for('static', filename='favicon.svg') }}" type="image/svg+xml">
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
   <script src="{{ url_for('static', filename='app.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='live.js') }}" defer></script>
   {% block scripts %}{% endblock %}
 </head>
 <body>
@@ -31,8 +32,9 @@
     {% block content %}{% endblock %}
   </main>
 
+  <p class="visually-hidden" role="status" data-status-line></p>
   <footer class="wrap site-footer">
-    QuickMart · Introduction to Database Systems, Asia University · MySQL 8 · <a href="/api">JSON API</a> · <a href="{{ url_for('member.home') }}">Member app</a>
+    QuickMart · Introduction to Database Systems, Asia University · MySQL 8 · <a href="/api">JSON API</a> · <a href="{{ url_for('customer.home') }}">Customer app</a>
   </footer>
 </body>
 </html>

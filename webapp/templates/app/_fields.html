@@ -1,0 +1,8 @@
+{#- A password box with a Show/Hide button (customer.js; without JavaScript the button stays hidden). #}
+{%- macro password_field(id, autocomplete, invalid=False, describedby=None) -%}
+<div class="password-field">
+  <input id="{{ id }}" name="password" type="password" autocomplete="{{ autocomplete }}" maxlength="128"
+         {%- if invalid %} aria-invalid="true"{% endif %}{% if describedby %} aria-describedby="{{ describedby }}"{% endif %}>
+  <button type="button" class="show-password" aria-controls="{{ id }}" data-show-password hidden>Show<span class="visually-hidden"> password</span></button>
+</div>
+{%- endmacro -%}

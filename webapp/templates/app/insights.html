@@ -1,21 +1,24 @@
-{% extends "member/base.html" %}
-{% block title %}Me{% endblock %}
+{% extends "app/base.html" %}
+{% from "app/_ui.html" import icon %}
+{% block title %}Your shopping{% endblock %}
 {% block content %}
 <header class="screen-head">
-  <h1>{{ g.member.name }}</h1>
-  <p class="screen-sub">Member since {{ g.member.joined_at.day }} {{ g.member.joined_at.strftime("%B %Y") }}</p>
+  <a class="back" href="{{ url_for('member.card') }}">{{ icon("back") }}Member card</a>
+  <h1>Your shopping</h1>
+  <p class="screen-sub">From the purchases on your card, member since {{ g.member.joined_at.day }} {{ g.member.joined_at.strftime("%B %Y") }}.</p>
 </header>
 
-<section class="block" aria-labelledby="account-title">
-  <h2 id="account-title">Your account</h2>
-  <dl class="list stats">
-    <div class="list-row"><dt>Phone</dt><dd>{{ g.member.phone|phone }}</dd></div>
-    <div class="list-row"><dt>Card number</dt><dd>{{ member_number(g.member.member_id) }}</dd></div>
-    <div class="list-row"><dt>Purchases</dt><dd>{{ g.member.purchases|num }}</dd></div>
-    <div class="list-row"><dt>Spent with your card</dt><dd>{{ g.member.spent|money }}</dd></div>
+<section class="block" aria-labelledby="month-title">
+  <h2 id="month-title">{{ this_month.name }} so far</h2>
+  <dl class="figures">
+    <div><dt>Spent</dt><dd>{{ this_month.spent|money }}</dd></div>
+    <div><dt>Visits</dt><dd>{{ this_month.visits|num }}</dd></div>
+    <div><dt>Points</dt><dd>{{ this_month.points|num }}</dd></div>
   </dl>
+  <p class="block-note">{{ last_month.name }}: {{ last_month.spent|money }} on {{ last_month.visits|num }} {{ "visit" if last_month.visits == 1 else "visits" }}, {{ last_month.points|num }} {{ "point" if last_month.points == 1 else "points" }}. All together: {{ g.member.purchases|num }} purchases, {{ g.member.spent|money }}.</p>
 </section>
 
+<div class="insight-grid">
 <section class="block" aria-labelledby="spending-title">
   <h2 id="spending-title">Where your money went</h2>
   <p class="block-sub">{{ period }}, by kind of product.</p>
@@ -47,9 +50,5 @@
     {%- endfor %}
   </ul>
 </section>
-
-<form class="sign-out" method="post" action="{{ url_for('member.sign_out') }}">
-  <button type="submit" class="btn btn-quiet btn-block">Sign out</button>
-</form>
-<p class="footnote">QuickMart is a class project for Introduction to Database Systems, Asia University. <a href="{{ url_for('pages.dashboard') }}">Go to the staff pages</a></p>
+</div>
 {% endblock %}

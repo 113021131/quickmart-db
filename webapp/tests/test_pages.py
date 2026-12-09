@@ -13,6 +13,8 @@ PAGES = {
     "/reports": "Reports",
     "/bought-together": "Bought together",
     "/suppliers-members": "Suppliers & members",
+    "/online-orders": "Online orders",
+    "/customer-service": "Customer service",
 }
 GREEN_TEA = 2  # store 1 has 32, reorder level 24: selling 10 puts it on Restock alerts
 

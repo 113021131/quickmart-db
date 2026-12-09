@@ -11,6 +11,8 @@ Restock alerts    /restock             Q1, Q8
 Reports           /reports             Q3, Q2, Q7
 Bought together   /bought-together     Q4
 Suppliers & members /suppliers-members Q5, Q6
+
+Online orders and Customer service (the customer app's staff side) are in service.py.
 """
 from decimal import Decimal
 from types import SimpleNamespace
@@ -32,6 +34,8 @@ NAV = [
     ("pages.reports_page", "Reports"),
     ("pages.bought_together", "Bought together"),
     ("pages.suppliers_members", "Suppliers & members"),
+    ("service.online_orders", "Online orders"),
+    ("service.customer_service", "Customer service"),
 ]
 
 

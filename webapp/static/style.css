@@ -334,12 +334,118 @@ dialog.receipt::backdrop { background: rgba(17, 24, 39, 0.45); }
 .error-message { margin: 0 0 20px; overflow-wrap: anywhere; }
 .error-actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 0; }
 
+/* ---------------------------------------------------------------- online orders (from the customer app) */
+
+.btn-danger { background: #c0392b; border-color: #c0392b; color: #fff; }       /* white on it: 5.4:1 */
+.btn-danger:hover { background: var(--critical-text); border-color: var(--critical-text); color: #fff; }
+.badge-good { background: var(--good-wash); }
+.badge-good .badge-icon { background: var(--good); }
+.badge-muted { background: #eef0f3; color: var(--ink-2); }
+.badge-muted .badge-icon { background: #8f8f8f; }
+.badge-member { background: #fff3c4; padding-left: 8px; }                      /* a label, not a status */
+.badge-new { background: var(--accent); color: #fff; padding-left: 8px; }
+details.sql-done { margin: 0 0 16px; }
+
+.board { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; align-items: start; margin-bottom: 18px; }
+.board-col { min-width: 0; padding: 12px; border-radius: var(--radius); background: #eceff3; }
+.board-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.board-head h2 { margin: 0; font-size: 16px; }
+.board-count {
+  min-width: 26px; height: 26px; padding: 0 8px; border-radius: 999px; background: var(--surface);
+  font-size: 13.5px; font-weight: 650; line-height: 26px; text-align: center; font-variant-numeric: tabular-nums;
+}
+.board-sub { margin: 2px 0 10px; color: var(--ink-2); font-size: 13px; }
+.board-empty {
+  margin: 0; padding: 18px 10px; border: 1px dashed var(--line-strong); border-radius: 10px;
+  color: var(--ink-2); font-size: 14px; text-align: center; list-style: none;
+}
+
+.order-card {
+  padding: 12px 14px 14px; border: 1px solid var(--line); border-radius: 10px;
+  background: var(--surface); box-shadow: var(--shadow); scroll-margin-top: 16px;
+}
+.order-card + .order-card { margin-top: 10px; }
+.order-card:target { outline: 2px solid var(--accent); outline-offset: 2px; }
+.order-card p { margin: 0; }
+.order-card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.order-card h3 { margin: 0; font-size: 16px; }
+.order-kind { color: var(--ink-2); font-size: 13px; font-weight: 600; }
+.order-who { margin-top: 2px !important; font-weight: 500; }
+.order-store, .order-address, .order-times { margin-top: 2px !important; color: var(--ink-2); font-size: 13px; }
+.order-lines { margin: 10px 0; padding: 8px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); list-style: none; font-size: 14px; }
+.order-lines li + li { margin-top: 2px; }
+.order-qty { display: inline-block; min-width: 2.4em; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.order-pay { font-size: 13.5px; }
+.order-action { margin-top: 12px; }
+.order-action .btn { width: 100%; height: 40px; }
+.hand-over .field { margin-bottom: 8px; }
+.hand-over select { width: 100%; }
+.order-done { margin-top: 10px !important; }
+.order-card .confirm { margin-top: 8px; }
+.order-card .confirm > summary {
+  display: inline-flex; align-items: center; min-height: 32px; cursor: pointer;
+  color: var(--critical-text); font-size: 13.5px; font-weight: 600; text-decoration: underline;
+}
+.order-card .confirm form { margin-top: 4px; padding: 10px 12px; border-radius: 8px; background: var(--critical-wash); }
+.order-card .confirm p { margin-bottom: 8px; font-size: 13.5px; }
+
+/* ---------------------------------------------------------------- customer service */
+
+.service { display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: 18px; align-items: start; }
+.inbox { padding: 16px 0 6px; }
+.inbox h2 { margin: 0 0 8px; padding: 0 16px; font-size: 17.5px; }
+.inbox-list { max-height: 70vh; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+.inbox-list > li + li { border-top: 1px solid var(--line); }
+.inbox-list .board-empty { margin: 8px 16px 10px; }
+.inbox-item { display: flex; flex-direction: column; gap: 2px; padding: 10px 16px; color: var(--ink); text-decoration: none; }
+.inbox-item:hover { background: #f6f7f9; color: var(--ink); }
+.inbox-item:focus-visible { outline-offset: -2px; }
+.inbox-item[aria-current] { background: var(--accent-wash); box-shadow: inset 3px 0 0 var(--accent); }
+.inbox-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.inbox-name { font-weight: 600; overflow-wrap: anywhere; }
+.inbox-top time { flex: none; color: var(--ink-2); font-size: 12.5px; }
+.inbox-last { color: var(--ink-2); font-size: 13.5px; overflow-wrap: anywhere; }
+.inbox-flags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+
+.thread-head h2, .thread > h2 { margin: 0; font-size: 19px; }
+.thread .sub { margin: 3px 0 0; color: var(--ink-2); font-size: 14px; }
+.messages.staff-view {
+  display: flex; flex-direction: column; gap: 12px; max-height: 55vh; margin: 14px 0 0; padding: 14px;
+  overflow-y: auto; border-radius: 10px; background: #f3f5f8; list-style: none;
+}
+.staff-view .msg { display: flex; flex-direction: column; gap: 2px; max-width: min(80%, 560px); }
+.staff-view .msg p { margin: 0; }
+.staff-view .msg-theirs { align-self: flex-start; }
+.staff-view .msg-mine { align-self: flex-end; align-items: flex-end; }
+.staff-view .msg-who { color: var(--ink-2); font-size: 12px; font-weight: 600; }
+.staff-view .msg-body {
+  padding: 8px 12px; border: 1px solid var(--line); border-radius: 14px 14px 14px 4px;
+  background: var(--surface); white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.staff-view .msg-mine .msg-body { border-color: var(--accent); border-radius: 14px 14px 4px 14px; background: var(--accent); color: #fff; }
+.staff-view .msg-meta { color: var(--ink-2); font-size: 12px; }
+.reply { margin-top: 14px; scroll-margin-top: 16px; }
+.reply select { width: 100%; max-width: 440px; }
+.reply textarea {
+  width: 100%; min-height: 78px; padding: 8px 10px; border: 1px solid var(--input-border); border-radius: 8px;
+  background: var(--surface); font: inherit; resize: vertical;
+}
+.reply textarea:hover { border-color: #b4bac2; }
+
+/* live.js marks what just arrived (a new order, a new message) for a moment. */
+@keyframes arrive-ring { from { box-shadow: 0 0 0 3px var(--warning); } to { box-shadow: 0 0 0 3px rgba(251, 179, 21, 0); } }
+.order-card[data-fresh], .msg[data-fresh] .msg-body { animation: arrive-ring 3s ease-out; }
+li[data-fresh] > .inbox-item { animation: arrive-wash 3s ease-out; }
+@keyframes arrive-wash { from { background-color: var(--warning-wash); } }
+
 /* ---------------------------------------------------------------- narrower screens */
 
 @media (max-width: 1060px) {
   .pos { grid-template-columns: minmax(0, 1fr) 320px; }
 }
 @media (max-width: 900px) {
+  .board, .service { grid-template-columns: minmax(0, 1fr); }
+  .inbox-list { max-height: 320px; }
   /* One column: the sale comes after the product list, so a bar at the bottom of the
      screen shows the total while you add products, with a link down to the sale. */
   .pos { grid-template-columns: minmax(0, 1fr); }
@@ -376,4 +482,5 @@ dialog.receipt::backdrop { background: rgba(17, 24, 39, 0.45); }
 }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; }
+  .order-card[data-fresh], .msg[data-fresh] .msg-body, li[data-fresh] > .inbox-item { animation: none; }
 }

@@ -1,4 +1,4 @@
-{% extends "member/base.html" %}
+{% extends "app/base.html" %}
 {% block title %}{{ title }}{% endblock %}
 {% block content %}
 <div class="error-screen">
@@ -11,8 +11,12 @@
     {%- endif %}
     {%- if request.endpoint == "member.receipt" and status == 404 %}
     <a class="btn btn-primary" href="{{ url_for('member.receipts') }}">See your receipts</a>
+    {%- elif request.endpoint == "customer.order" and status == 404 %}
+    <a class="btn btn-primary" href="{{ url_for('customer.orders') }}">See your orders</a>
+    {%- elif request.endpoint in ("customer.product", "customer.shop") and status == 404 %}
+    <a class="btn btn-primary" href="{{ url_for('customer.shop') }}">Go to the shop</a>
     {%- else %}
-    <a class="btn {{ 'btn-quiet' if status >= 500 else 'btn-primary' }}" href="{{ url_for('member.home') }}">Go to Home</a>
+    <a class="btn {{ 'btn-quiet' if status >= 500 else 'btn-primary' }}" href="{{ url_for('customer.home') }}">Go to Home</a>
     {%- endif %}
   </p>
 </div>

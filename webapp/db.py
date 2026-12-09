@@ -4,7 +4,7 @@ Settings come from webapp/.env (see .env.example). The password never goes in co
 """
 import os
 import re
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 
 import pymysql
@@ -38,6 +38,12 @@ def app_today():
         return date.fromisoformat(value)
     except ValueError:
         raise ValueError(f"APP_TODAY in webapp/.env must be a date like 2026-11-30, not {value!r}.") from None
+
+
+def app_now():
+    """The app's "now": the app's today with the real clock time, so a sale or an order made
+    in the demo lands on 2026-11-30 like the rest of "today's" data."""
+    return datetime.combine(app_today(), datetime.now().time().replace(microsecond=0))
 
 
 def connect(database=None, **overrides):

@@ -1,12 +1,14 @@
-{% extends "member/base.html" %}
-{% from "member/_ui.html" import receipt_link %}
+{% extends "app/base.html" %}
+{% from "app/_ui.html" import icon, receipt_link %}
 {% block title %}Receipts{% endblock %}
 {% block content %}
 <header class="screen-head">
+  <a class="back" href="{{ url_for('member.card') }}">{{ icon("back") }}Member card</a>
   <h1>Receipts</h1>
-  <p class="screen-sub">{{ count|num }} {{ "purchase" if count == 1 else "purchases" }} with your card, newest first.</p>
+  <p class="screen-sub">{{ count|num }} {{ "purchase" if count == 1 else "purchases" }} on your card, at the counter and in the app, newest first.</p>
 </header>
 
+<div class="month-grid">
 {%- for m in by_month %}
 <section class="block" aria-labelledby="month-{{ loop.index }}">
   <div class="block-head">
@@ -20,6 +22,7 @@
   </ul>
 </section>
 {%- else %}
-<p class="empty">No receipts yet. Show your card at the counter, and every purchase shows up here with its points.</p>
+<p class="empty">No receipts yet. Show your card at the counter, or order in the app, and every purchase shows up here with its points.</p>
 {%- endfor %}
+</div>
 {% endblock %}

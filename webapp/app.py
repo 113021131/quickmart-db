@@ -3,9 +3,10 @@
 Run it:          python app.py              -> http://127.0.0.1:5000
 Reset the data:  flask --app app reset-db   (reloads schema.sql + seed.sql)
 
-pages.py holds the staff pages and member.py the member app at /app (templates/ and
-static/). This file holds the JSON API under /api: every report answer includes "sql",
-the exact query MySQL ran.
+pages.py holds the staff pages, service.py the staff's Online orders and Customer service,
+and customer.py + membership.py the customer app at /app (templates/ and static/). This
+file holds the JSON API under /api: every report answer includes "sql", the exact query
+MySQL ran.
 Dates are written 2026-11-30. "Today" is 2026-11-30 unless APP_TODAY in .env says otherwise.
 """
 import os
@@ -15,15 +16,18 @@ from decimal import Decimal
 
 import click
 import pymysql
-from flask import Flask, abort, jsonify, render_template, request
+from flask import Flask, abort, g, jsonify, render_template, request
 from flask.json.provider import DefaultJSONProvider
 from werkzeug.exceptions import HTTPException, NotFound
 
 import reports
 from checkout import PAYMENT_METHODS, CheckoutError, checkout
-from db import app_today, close_db, get_db, reset_database, settings
-from member import bp as member_blueprint
+from db import app_now, app_today, close_db, get_db, reset_database, settings
+from customer import bp as customer_blueprint
+from customer import load_customer
+from membership import bp as membership_blueprint
 from pages import bp as pages_blueprint
+from service import bp as service_blueprint
 from params import arg_date, arg_int, date_range, json_int
 
 
@@ -45,12 +49,18 @@ class JSONProvider(DefaultJSONProvider):
 app = Flask(__name__)
 app.json = JSONProvider(app)
 app.teardown_appcontext(close_db)
-# The member app keeps who is signed in in a signed cookie. Set SECRET_KEY in .env to stay
-# signed in when the server restarts; without it, every start makes a new random key.
+# The customer app keeps who is logged in, and the cart, in a signed cookie. Set SECRET_KEY
+# in .env to stay logged in when the server restarts; without it, every start makes a new key.
 app.secret_key = os.getenv("SECRET_KEY") or secrets.token_hex(32)
-app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax")
+# The cookie is only sent again when the session changes: pages that update themselves every
+# few seconds (static/live.js) would otherwise send back the session as it was when they
+# asked, and could undo a change made in between, such as adding to the cart in another tab.
+app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax",
+                  SESSION_REFRESH_EACH_REQUEST=False)
 app.register_blueprint(pages_blueprint)
-app.register_blueprint(member_blueprint)
+app.register_blueprint(service_blueprint)
+app.register_blueprint(customer_blueprint)
+app.register_blueprint(membership_blueprint)
 app_today()  # stop right away, with a clear message, if APP_TODAY in .env is not a date
 
 
@@ -69,10 +79,17 @@ def error_answer(status, message):
     if request.path.startswith("/api"):
         return jsonify(error=message), status
     if request.path == "/app" or request.path.startswith("/app/"):
-        # The member app's screens get its own error page, with its look and links.
+        # The customer app's screens get its own error page, with its look and links.
         if status == 404 and message == NotFound.description:
-            message = "There's no screen at this address in the member app."
-        return render_template("member/error.html", status=status,
+            message = "There's no screen at this address in the QuickMart app."
+        if request.headers.get("X-Requested-With") == "fetch":  # sent by customer.js
+            return jsonify(ok=False, error=message), status
+        if "customer" not in g and status != 503:
+            try:  # an address no screen matched: still show who is logged in, if we can
+                load_customer()
+            except Exception:  # noqa: BLE001  the error page must work even then
+                g.customer = None
+        return render_template("app/error.html", status=status,
                                title=ERROR_TITLES.get(status, "Error"), message=message), status
     return render_template("error.html", status=status, title=ERROR_TITLES.get(status, "Error"),
                            message=message), status
@@ -95,6 +112,9 @@ def database_error(e):
         s = settings()
         return error_answer(503, f"Can't use database '{s['database']}' on {s['host']}:{s['port']} "
                                  f"as {s['user']}: {e.args[1]}. Check webapp/.env and that MySQL is running.")
+    if code == 1146:  # no such table: the database was made from an older schema.sql
+        return error_answer(503, f"{e.args[1]}. The database is older than schema.sql: load schema.sql "
+                                 "and seed.sql again, or run: flask --app app reset-db")
     return error_answer(500, f"Database error: {e}")
 
 
@@ -183,7 +203,7 @@ def api_checkout():
         abort(400, "Send the checkout as JSON.")
     # The sale gets the app's "today" with the current clock time, so it shows up in the
     # dashboard and in Q1's "sold in the last 7 days" straight away.
-    sale_time = datetime.combine(app_today(), datetime.now().time().replace(microsecond=0))
+    sale_time = app_now()
     result = checkout(
         get_db(),
         store_id=json_int(data, "store_id"),

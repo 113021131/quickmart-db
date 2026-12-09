@@ -1,0 +1,13 @@
+{%- from "app/_ui.html" import icon -%}
+{#- One product in the cart: quantity buttons and Remove. Each is its own small form, so it
+    works without JavaScript; customer.js sends them in the background. #}
+{%- macro qty_form(l, quantity, label, icon_name, disabled=False) -%}
+<form method="post" action="{{ url_for('customer.cart') }}" data-cart-form>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <input type="hidden" name="product_id" value="{{ l.product_id }}">
+  <input type="hidden" name="action" value="{{ 'remove' if quantity == 0 else 'set' }}">
+  <input type="hidden" name="quantity" value="{{ quantity }}">
+  <input type="hidden" name="next" value="{{ url_for('customer.cart') }}">
+  <button type="submit" class="qty-btn" id="{{ icon_name }}-{{ l.product_id }}"{% if disabled %} disabled{% endif %}>{{ icon(icon_name) }}<span class="visually-hidden">{{ label }}</span></button>
+</form>
+{%- endmacro -%}

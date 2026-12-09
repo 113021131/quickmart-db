@@ -1,0 +1,64 @@
+{% extends "app/base.html" %}
+{% from "app/_ui.html" import icon %}
+{% block title %}Account{% endblock %}
+{% block content %}
+{%- set c = g.customer %}
+{%- if c %}
+<header class="screen-head">
+  <h1>{{ c.name }}</h1>
+  <p class="screen-sub">{{ c.email }}</p>
+</header>
+
+<div class="account-grid">
+<section class="block" aria-labelledby="member-title">
+  <h2 id="member-title">Membership</h2>
+  {%- if c.member_id %}
+  <ul class="list">
+    <li><a class="row-link" href="{{ url_for('member.card') }}"><span class="row-main"><span class="row-title">{{ icon("barcode") }}Member card</span><span class="row-sub">{{ member_number(c.member_id) }}, member since {{ c.joined_at.strftime("%B %Y") }}</span></span>{{ icon("next") }}</a></li>
+    <li><a class="row-link" href="{{ url_for('member.receipts') }}"><span class="row-main"><span class="row-title">{{ icon("receipt") }}Receipts</span><span class="row-sub">Every purchase on your card, with its points</span></span>{{ icon("next") }}</a></li>
+    <li><a class="row-link" href="{{ url_for('member.insights') }}"><span class="row-main"><span class="row-title">{{ icon("chart") }}Your shopping</span><span class="row-sub">Where your money goes, and when you shop</span></span>{{ icon("next") }}</a></li>
+  </ul>
+  {%- else %}
+  <div class="join join-small">
+    <p>You're not a member yet. Members pay 10% less in the app, get free delivery and earn points.</p>
+    <a class="btn btn-marigold" href="{{ url_for('member.membership') }}">Join for free</a>
+  </div>
+  {%- endif %}
+</section>
+
+<section class="block" aria-labelledby="app-title">
+  <h2 id="app-title">Orders and help</h2>
+  <ul class="list">
+    <li><a class="row-link" href="{{ url_for('customer.orders') }}"><span class="row-main"><span class="row-title">{{ icon("box") }}Your orders</span><span class="row-sub">Follow an order, or see past ones</span></span>{{ icon("next") }}</a></li>
+    <li><a class="row-link" href="{{ url_for('customer.chat') }}"><span class="row-main"><span class="row-title">{{ icon("chat") }}Customer service</span><span class="row-sub">{% if g.unread %}{{ g.unread }} new {{ "reply" if g.unread == 1 else "replies" }}{% else %}Chat with store staff{% endif %}</span></span>{{ icon("next") }}</a></li>
+    <li><a class="row-link" href="{{ url_for('customer.stores') }}"><span class="row-main"><span class="row-title">{{ icon("store") }}Your store</span><span class="row-sub">Choose where you pick up and see stock</span></span>{{ icon("next") }}</a></li>
+  </ul>
+</section>
+</div>
+
+<form class="sign-out" method="post" action="{{ url_for('customer.sign_out') }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <button type="submit" class="btn btn-quiet btn-block">Log out</button>
+</form>
+{%- else %}
+<header class="screen-head">
+  <h1>Your account</h1>
+  <p class="screen-sub">Look around as a guest. To order, follow your orders and chat with us, log in or create a free account.</p>
+</header>
+<div class="account-actions">
+  <a class="btn btn-primary" href="{{ url_for('customer.sign_in') }}">Log in</a>
+  <a class="btn btn-quiet" href="{{ url_for('customer.sign_up') }}">Create an account</a>
+</div>
+
+<section class="block" aria-labelledby="guest-title">
+  <h2 id="guest-title">What you can do</h2>
+  <dl class="list stats can-do">
+    <div class="list-row"><dt>Browse products, prices and stock at every store</dt><dd>Everyone</dd></div>
+    <div class="list-row"><dt>Fill a cart</dt><dd>Everyone</dd></div>
+    <div class="list-row"><dt>Order for pickup or delivery, and chat with us</dt><dd>With an account</dd></div>
+    <div class="list-row"><dt>10% off, free delivery, points, member card</dt><dd>Members</dd></div>
+  </dl>
+</section>
+{%- endif %}
+<p class="footnote">QuickMart is a class project for Introduction to Database Systems, Asia University. <a href="{{ url_for('pages.dashboard') }}">Go to the staff pages</a></p>
+{% endblock %}
