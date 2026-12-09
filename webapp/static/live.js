@@ -86,18 +86,20 @@
 
   // ---------------------------------------------------------------- conversations
 
-  function scrollsItself(part) {
+  // A conversation either has a scroll box of its own (the staff page's thread), even while
+  // it is short enough to fit, or is part of the page (the app's chat: the page scrolls).
+  function hasOwnScroll(part) {
     const overflow = getComputedStyle(part).overflowY;
-    return (overflow === "auto" || overflow === "scroll") && part.scrollHeight > part.clientHeight + 1;
+    return overflow === "auto" || overflow === "scroll";
   }
 
   function atEnd(part) {
-    if (scrollsItself(part)) return part.scrollHeight - part.scrollTop - part.clientHeight < 80;
+    if (hasOwnScroll(part)) return part.scrollHeight - part.scrollTop - part.clientHeight < 80;
     return part.getBoundingClientRect().bottom < window.innerHeight + 160;
   }
 
   function scrollToEnd(part) {
-    if (scrollsItself(part)) part.scrollTop = part.scrollHeight;
+    if (hasOwnScroll(part)) part.scrollTop = part.scrollHeight;
     else window.scrollTo(0, document.documentElement.scrollHeight);
   }
 
@@ -218,8 +220,7 @@
   const conversations = document.querySelectorAll("[data-scroll-end]");
   if (conversations.length && "scrollRestoration" in history) history.scrollRestoration = "manual";
   for (const part of conversations) {
-    if (scrollsItself(part)) part.scrollTop = part.scrollHeight;
-    else if (!location.hash) scrollToEnd(part);
+    if (hasOwnScroll(part) || !location.hash) scrollToEnd(part);  // a link to a place on the page wins
   }
 
   // When you're done with a part, it catches up at once instead of at the next check.

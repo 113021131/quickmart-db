@@ -285,5 +285,25 @@ def reset_db_command():
     click.echo(f"Database '{settings()['database']}' reloaded from schema.sql and seed.sql.")
 
 
+def lan_address():
+    """This computer's address on the Wi-Fi, for a phone to type in. Connecting a UDP socket
+    sends nothing; it only asks the system which network address it would use."""
+    import socket
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+        try:
+            probe.connect(("10.255.255.255", 1))
+            return probe.getsockname()[0]
+        except OSError:
+            return "this computer's IP address"
+
+
 if __name__ == "__main__":
-    app.run(debug=True, port=int(os.getenv("PORT", "5000")))
+    host = os.getenv("HOST", "127.0.0.1").strip() or "127.0.0.1"
+    port = int(os.getenv("PORT", "5000"))
+    only_this_computer = host in ("127.0.0.1", "localhost")
+    if not only_this_computer:
+        print(f"\n  Phones on the same Wi-Fi: open http://{lan_address()}:{port}/app\n"
+              "  (the debugger is off while other devices can reach this server)\n")
+    # Flask's debugger runs Python typed into the browser, so it is on only while nobody else
+    # can reach the server.
+    app.run(host=host, port=port, debug=only_this_computer)

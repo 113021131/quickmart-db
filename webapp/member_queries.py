@@ -1,4 +1,5 @@
-"""The SQL behind the member app (member.py): one member's card, points, receipts, stores.
+"""The SQL behind the member's screens in the customer app (membership.py, and the member
+card and picks on customer.py's home screen): one member's card, points, receipts, stores.
 
 Every query is limited to the signed-in member with WHERE ... member_id = %(member_id)s,
 so a member can only ever see their own purchases.
@@ -32,26 +33,6 @@ def _query(conn, title, sql, params):
 def points_for(total):
     """The points one purchase earns: 120 -> 2."""
     return int(total // NT_PER_POINT)
-
-
-# ---------------------------------------------------------------- signing in
-
-def member_by_phone(conn, phone):
-    return _query(conn, "Find the member with this phone number", """
-SELECT member_id, name, phone, joined_at
-FROM Member
-WHERE phone = %(phone)s""", {"phone": phone})
-
-
-def sample_members(conn, limit=3):
-    """The members who shop most often: quick sign-in buttons for a demo."""
-    return _query(conn, "Sample members: the ones who shop most often", """
-SELECT m.member_id, m.name, m.phone, COUNT(s.sale_id) AS purchases
-FROM Member m
-LEFT JOIN Sale s ON s.member_id = m.member_id
-GROUP BY m.member_id, m.name, m.phone
-ORDER BY purchases DESC, m.member_id
-LIMIT %(limit)s""", {"limit": limit})
 
 
 # ---------------------------------------------------------------- card and points
@@ -103,24 +84,6 @@ ORDER BY year, month""", {"member_id": member_id, "start": first_of_last,
 
 # ---------------------------------------------------------------- products
 
-def usual_products(conn, member_id, store_id, limit=4):
-    """What this member buys most often, and whether their store has it right now."""
-    return _query(conn, "Your usual, and the stock at your store", """
-SELECT p.product_id, p.product_name, p.unit_price,
-       COUNT(DISTINCT s.sale_id)  AS times_bought,
-       SUM(si.quantity)           AS units,
-       ss.quantity                AS in_stock,
-       ss.reorder_level
-FROM Sale s
-JOIN Sale_Item si ON si.sale_id = s.sale_id
-JOIN Product   p  ON p.product_id = si.product_id
-LEFT JOIN Store_Stock ss ON ss.product_id = p.product_id AND ss.store_id = %(store_id)s
-WHERE s.member_id = %(member_id)s
-GROUP BY p.product_id, p.product_name, p.unit_price, ss.quantity, ss.reorder_level
-ORDER BY times_bought DESC, units DESC, p.product_name
-LIMIT %(limit)s""", {"member_id": member_id, "store_id": store_id, "limit": limit})
-
-
 def picks_for_you(conn, member_id, limit=3):
     """Products this member has never bought that other shoppers often buy together with
     something this member does buy (the idea of Q4, for one person)."""
@@ -155,22 +118,6 @@ ORDER BY best.times_together DESC, p.product_name
 LIMIT %(limit)s""", {"member_id": member_id, "limit": limit})
 
 
-def stock_search(conn, text, limit=6):
-    """Products whose name contains `text`, with the stock at every store."""
-    # Escape LIKE's wildcards, so "100%" looks for a real percent sign.
-    escaped = text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-    return _query(conn, "Check stock: the product at every store", """
-SELECT p.product_id, p.product_name, p.unit_price,
-       st.store_id, st.store_name, ss.quantity AS in_stock, ss.reorder_level
-FROM (SELECT product_id
-      FROM Product
-      WHERE product_name LIKE %(pattern)s
-      ORDER BY product_name
-      LIMIT %(limit)s) found
-JOIN Product     p  ON p.product_id   = found.product_id
-JOIN Store_Stock ss ON ss.product_id  = p.product_id
-JOIN Store       st ON st.store_id    = ss.store_id
-ORDER BY p.product_name, st.store_id""", {"pattern": f"%{escaped}%", "limit": limit})
 
 
 # ---------------------------------------------------------------- receipts

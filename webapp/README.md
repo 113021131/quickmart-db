@@ -1,6 +1,6 @@
 # Webpage (Stage 2, optional, extra points)
 
-A Flask + MySQL webpage that runs on localhost: the six staff pages from the [project plan](../docs/project-plan.md), each with a **Show SQL** button, the JSON API behind them, and a **member app** at `/app`: the customer side, like a convenience-store app on a phone (see [Member app](#member-app)).
+A Flask + MySQL webpage that runs on localhost: the six staff pages from the [project plan](../docs/project-plan.md), each with a **Show SQL** button, the JSON API behind them, and the **customer app** at `/app`: QuickMart's shop for customers, on a phone or a laptop (see [Customer app](#customer-app)). Two more staff pages, **Online orders** and **Customer service**, are the store's side of the app.
 
 The plan says to build on the 11/24 tutorial template. That template isn't in the repo yet, so these pages are plain Flask templates: the HTML is in `templates/`, the look in `static/style.css`. If the template is uploaded later, the pages can be moved onto it.
 
@@ -8,17 +8,21 @@ The plan says to build on the 11/24 tutorial template. That template isn't in th
 |---|---|
 | `app.py` | The Flask app: the JSON API under `/api`, error pages, and the `reset-db` command |
 | `pages.py` | The six staff page routes, and the number formats (NT$1,234 · 69.7%) |
-| `member.py` | The member app's screens under `/app`, and signing in and out |
-| `member_queries.py` | The member app's SQL: one member's card, points, receipts, stores and stock |
+| `service.py` | The staff side of the customer app: the **Online orders** and **Customer service** pages |
+| `customer.py` | The customer app under `/app`: shop, cart, checkout, orders, chat, logging in and signing up |
+| `membership.py` | Joining as a member, and the member's screens: card, receipts, *Your shopping* |
+| `customer_queries.py` | The customer app's SELECTs: products and stock, the cart, orders, messages, and the staff's order board and inbox |
+| `customer_actions.py` | The customer app's transactions: sign up, join, place, cancel, mark ready and hand over an order, send a message. Each one returns the SQL it ran |
+| `member_queries.py` | One member's card, points, receipts, stores and shopping habits |
 | `barcode.py` | Draws the member card's Code 128 barcode as an SVG |
-| `templates/` | The HTML of each page. `base.html` is the layout around every staff page; `_macros.html` has the tables, filters and the Show SQL box. `member/` holds the member app's screens |
-| `static/` | `style.css`; `app.js` (Show SQL copy button, chart tooltips); `checkout.js` (the cart and the sale); `member.css` (the member app's look); `fonts/` (M PLUS Rounded 1c, under the SIL Open Font License in `OFL.txt`) |
+| `templates/` | The HTML of each page. `base.html` is the layout around every staff page; `_macros.html` has the tables, filters and the Show SQL box. `app/` holds the customer app's screens; `online_orders.html` and `customer_service.html` are the staff pages that go with it |
+| `static/` | `style.css`; `app.js` (Show SQL copy button, chart tooltips); `checkout.js` (the cart and the sale); `customer.css` (the customer app's look, phone and laptop); `customer.js` (adding to the cart and sending a message without reloading); `live.js` (pages that update themselves); `fonts/` (M PLUS Rounded 1c, under the SIL Open Font License in `OFL.txt`) |
 | `charts.py` | The geometry of the dashboard's revenue-by-hour chart (an SVG drawn by the template) |
 | `reports.py` | The SQL: Q1–Q8 from `queries/queries.sql` with their dates and store turned into parameters, plus the dashboard queries |
 | `checkout.py` | The checkout transaction: saves the sale and lowers the stock together, or does nothing |
 | `params.py` | Reads and checks the URL parameters (dates, store, limits) |
 | `db.py` | Reads `.env`, opens the MySQL connection, runs a query and keeps its SQL for the **Show SQL** button |
-| `tests/` | 190 tests of the pages, the API, the checkout and the member app. They use a separate `quickmart_test` database, so your own data is never touched |
+| `tests/` | 282 tests of the pages, the API, the checkout and the customer app. They use a separate `quickmart_test` database, so your own data is never touched |
 
 ## Setup
 
@@ -36,9 +40,20 @@ The plan says to build on the 11/24 tutorial template. That template isn't in th
    ```
    python app.py
    ```
-   Open <http://127.0.0.1:5000>. You should see the dashboard for Mon 30 Nov 2026. If the password is wrong or MySQL isn't running, the page says so. The member app is at <http://127.0.0.1:5000/app>.
+   Open <http://127.0.0.1:5000>. You should see the dashboard for Mon 30 Nov 2026. If the password is wrong or MySQL isn't running, the page says so. The customer app is at <http://127.0.0.1:5000/app>.
 
    If port 5000 is taken (on a Mac, AirPlay Receiver uses it), add `PORT=5001` to `.env` and open <http://127.0.0.1:5001> instead.
+
+### Opening the app on a phone
+
+1. Connect the phone and the laptop to the same Wi-Fi.
+2. Add `HOST=0.0.0.0` to `.env` and start `python app.py` again. It prints the address to type on the phone, like `http://192.168.1.23:5000/app`. The laptop can keep using <http://127.0.0.1:5000>.
+3. On Windows, if a window asks whether Python may use the network, allow it on private networks.
+4. If the phone can't open the page, the Wi-Fi may stop devices from reaching each other (school and café networks often do). Turn on the phone's hotspot, connect the laptop to it, start `python app.py` again and use the new address it prints.
+
+While `HOST` is set, Flask's debugger is off: through it, anyone on the same Wi-Fi could run code on the laptop. Remove `HOST` from `.env` after the demo.
+
+To see the phone layout without a phone, open the app in Chrome on the laptop, press F12, then Ctrl+Shift+M (Cmd+Shift+M on a Mac) and pick a phone.
 
 **Before the demo**, put the original sample data back (this deletes every sale made through the webpage):
 ```
@@ -60,10 +75,14 @@ python -m pytest
 | Reports | `/reports` | Profit by category; best-selling category in each time of day; employee ranking | Q3, Q2, Q7 | store, dates |
 | Bought together | `/bought-together` | Product pairs bought in the same checkout most often | Q4 | dates, at least, top |
 | Suppliers & members | `/suppliers-members` | Late and short deliveries per supplier; top members | Q5, Q6 | dates, top (members) |
+| Online orders | `/online-orders` | The customer app's orders by stage: **New**, **Ready**, **Done today**. **Mark ready**, then **Hand over**, which saves the order as a sale | order board + UPDATE, INSERT | store |
+| Customer service | `/customer-service` | The customers' conversations, the ones waiting for a reply first, and a reply box | conversations + INSERT | customer |
 
 Every table and chart has a **Show SQL** box underneath: the exact SQL MySQL ran, with the filter values filled in, and a **Copy** button. It can be pasted into MySQL Workbench as it is.
 
 The filters are in the URL (`/restock?store_id=3`), so a filtered page can be bookmarked or reloaded. The chart also works with the keyboard: Tab to it, then use the arrow keys.
+
+Online orders and Customer service update themselves every few seconds, so a new order or message from a phone appears without reloading.
 
 ## Demo
 
@@ -78,35 +97,77 @@ The demo story from the project plan, step by step:
 
 To show that nothing half-saves, try selling more than is left (for example 50 Green Tea): the sale is refused with "Not enough stock", and no stock changes.
 
-## Member app
+## Customer app
 
-The customer side of QuickMart, at <http://127.0.0.1:5000/app>. It is made for a phone (on a computer it shows as a phone-wide column) and only shows the signed-in member's own data. Like the staff pages, every screen ends with **Show SQL**: each query the screen ran, as MySQL ran it.
+QuickMart's shop for customers, at <http://127.0.0.1:5000/app>. On a phone it has a tab bar at the bottom; on a laptop (900 px and wider) a bar at the top, and the shop's filters down the side. Like the staff pages, every screen ends with **Show SQL**: each query the screen ran, as MySQL ran it, and after an action, its whole transaction.
 
-| Screen | URL | What it shows | SQL in `member_queries.py` |
+**Who can do what**
+
+- **Anyone**, without an account: look around the shop, search and filter, see a product's stock at every store, choose a store, and fill a cart.
+- **With an account**: order, follow and cancel orders, and chat with the store. Sign up with name, email and password; log in with email and password. Logging in keeps the cart.
+- **Members**: joining is optional and free, on **Membership**, with a mobile number. Members get 10% off everything in app orders (rounded down to a whole NT$), free delivery, 1 point for every full NT$50 in one purchase (at the counter or in the app), the member card with its barcode, their receipts, and *Your shopping*. The 10% is for app orders only: prices at the staff **Checkout** don't change.
+
+| Screen | URL | Who | What it shows |
 |---|---|---|---|
-| Sign in | `/app/sign-in` | Sign in with a phone number, or pick one of three sample members | `member_by_phone`, `sample_members` |
-| Home | `/app/` | The member card with points; this month and last month; *Your usual* (the products bought most, with the stock at the member's store); *Picked for you*; the latest receipt | `member_card`, `months`, `my_stores`, `usual_products`, `picks_for_you`, `receipts` |
-| Card | `/app/card` | The card's barcode to scan at the counter, and the points per month | `member_card`, `months`, `receipts` |
-| Receipts | `/app/receipts` | Every purchase, newest first, by month, with its points | `receipts` |
-| One receipt | `/app/receipts/<id>` | Store, time, cashier, what was bought, payment, points earned | `receipt` |
-| Stores | `/app/stores?q=` | **Check stock**: a product's stock at every store. Then every store, the member's most visited first | `stock_search`, `my_stores` |
-| Me | `/app/me` | Account details, spending by category this month, and visits by time of day | `spending_by_category`, `shopping_times` |
+| Home | `/app/` | everyone | Your store, the categories, what sells most at your store; for members the card and *Picked for you*; your open orders |
+| Shop | `/app/shop` | everyone | Search, category, highest price, *In stock at your store*, and sorting by popularity, price or name |
+| Product | `/app/shop/<id>` | everyone | The price (and the member price), the stock at every store, *Often bought with it* |
+| Stores | `/app/stores` | everyone | The 5 stores. The one you choose packs your orders and decides the stock shown |
+| Cart | `/app/cart` | everyone | Quantities and the total; **Log in to order**, or **Check out** |
+| Check out | `/app/checkout` | account | Pickup (free) or delivery (NT$60, free for members), how you'll pay (simulated: nothing is charged), the total |
+| Orders | `/app/orders`, `/app/orders/<id>` | account | Each order's progress (placed, ready, picked up or delivered) and what's in it. **Cancel order** works until the store has packed it |
+| Chat | `/app/chat` | account | Messages with the store staff; replies appear by themselves |
+| Account | `/app/account` | everyone | Log in or sign up; or your account and membership |
+| Log in, Sign up | `/app/sign-in`, `/app/sign-up` | everyone | |
+| Membership | `/app/membership` | everyone | What members get, and joining |
+| Card | `/app/card` | members | The barcode to scan at the counter, points per month, the latest purchases |
+| Receipts | `/app/receipts`, `/app/receipts/<id>` | members | Every purchase, at the counter and in the app, by month, with its points |
+| Your shopping | `/app/insights` | members | This month's spending by kind of product, and when you shop |
 
-**Signing in.** The member types the phone number on their card (`0999-924-800`, `0999924800` and `+886 999 924 800` all work), or picks a sample member. The schema has no passwords, so this is a demo sign-in: a real app would also text the member a code. Signing in is kept in a signed cookie; set `SECRET_KEY` in `.env` to stay signed in when the server restarts.
+### Sample accounts
 
-**Points.** Points aren't stored anywhere, so the schema didn't change. They are counted from the receipts: every full NT$50 in one purchase earns 1 point (`FLOOR(total / 50)`), so NT$99 earns 1 and NT$100 earns 2.
+Every member in the sample data has an account, and five customers have an account without a member card. They all use the password **`quickmart`**. The log-in screen offers three of them, each with a **Fill in** button:
+
+| Name | Email | |
+|---|---|---|
+| Liu Pei-Yu | `liu.peiyu@example.com` | Member with the most purchases: 164 points |
+| Chiu Wei-Ting | `chiu.weiting@example.com` | Member; has an order waiting to be packed (order 4, a delivery) and a chat with the store |
+| Kao Ting-Yu | `kao.tingyu@example.com` | No member card; wrote a message nobody has answered yet |
+
+The other emails follow the same pattern: family name, a dot, given name, as in `hung.yuting@example.com`.
+
+### How it works
+
+**Orders.** Placing an order takes its items off the store's shelf at once (`Store_Stock`), so two customers can't both get the last one; cancelling puts them back. Staff see the order on **Online orders**: **Mark ready** once it's packed (or out for delivery), then **Hand over** once the customer has it. Handing over saves it as a sale (`Sale` and `Sale_Item`, at the prices the customer paid), so it counts on the dashboard and in the reports, and a member gets the points.
+
+**Pages that update themselves.** Orders, the chat and the two staff pages ask the server every 4 seconds whether anything changed (`static/live.js`) and swap in only the parts that did. A screen reader announces the change. Nothing is swapped while you're typing in it or have it open.
+
+**Accounts.** Passwords are kept as salted scrypt hashes (from Werkzeug), never as the password. A wrong email and a wrong password get the same message, so nobody can use the log-in form to find out who has an account. Every form under `/app` carries a secret token, so another website can't send forms to the app in someone's name. Logging in is kept in a signed cookie: set `SECRET_KEY` in `.env` to stay logged in when the server restarts.
+
+**Only your own data.** Every query that reads an order, a message or a receipt has `WHERE ... customer_id = <you>` (or `member_id`). Someone else's order number gives the same answer as one that doesn't exist: "You have no order 2."
+
+**Points.** Points aren't stored anywhere. They are counted from the receipts: every full NT$50 in one purchase earns 1 point (`FLOOR(total / 50)`), so NT$99 earns 1 and NT$100 earns 2.
 
 **The card's barcode.** The card number is `QM` and the member ID in 6 digits (member 87 is `QM000087`). `barcode.py` draws it as a Code 128 barcode, which any barcode scanner or phone barcode app reads. The staff **Checkout** page has a **Member card** box: a USB barcode scanner types the number and presses Enter (like a keyboard), and the member is chosen.
 
-**Only your own data.** Every query has `WHERE ... member_id = <the signed-in member>`. Changing the receipt number in the address to someone else's sale gives the same answer as a number that doesn't exist: "There's no receipt 108 on your card."
+### Demo: phone and laptop
 
-### Demo: from the counter to the app
+1. `flask --app app reset-db`, then `python app.py`. For a real phone, see [Opening the app on a phone](#opening-the-app-on-a-phone).
+2. **Laptop:** open **Online orders**, and **Customer service** in a second tab.
+3. **Phone:** open `/app` without logging in. Look around the **Shop**, open a product to see its stock at every store, and add two products to the cart. In the cart, press **Log in to order**.
+4. Press **Fill in** next to Chiu Wei-Ting, then **Log in**. The cart is still there. Choose **Delivery** (free: Chiu Wei-Ting is a member), type an address and press **Place order**. **Show SQL** shows the whole transaction, from `START TRANSACTION` to `COMMIT`.
+5. **Laptop:** the order appears under **New** by itself. Press **Mark ready**.
+6. **Phone:** within a few seconds the order says *On its way to you*. Press **Ask about this order**, write a question and send it.
+7. **Laptop:** in **Customer service** the conversation is at the top, *Waiting for a reply*. Answer it: the reply appears on the phone, and the laptop shows *Seen*.
+8. **Laptop:** on **Online orders**, choose who hands it over and press **Hand over**. The order is now a sale.
+9. **Phone:** the order says *Delivered*. **Card** has the new points and **Receipts** the purchase. On the laptop, the **Dashboard** counts it.
 
-1. `flask --app app reset-db`, then `python app.py`.
-2. Open <http://127.0.0.1:5000/app> and choose the sample member **Liu Pei-Yu**. The card shows **164 points**. Press **Card** to see the barcode.
-3. In another tab, open **Checkout** and pick the store *QuickMart Taichung Station*. In **Member card**, type `QM000087` and press Enter (or scan the phone screen with a barcode scanner): the member becomes Liu Pei-Yu.
-4. Press **+** twice next to Pork Chop Rice (NT$198) and **Complete sale**.
-5. Back in the member app, reload **Home**: **167 points** (NT$198 earns 3). Under **Receipts** the new receipt is in November with *+3 points*; open it to see the items, the cashier and the payment.
+### Demo: the member card at the counter
+
+1. **Phone:** log in as Liu Pei-Yu. **Card** shows **164 points** and the barcode.
+2. **Laptop:** open **Checkout** and pick the store *QuickMart Taichung Station*. In **Member card**, type `QM000087` and press Enter (or scan the phone screen with a barcode scanner): the member becomes Liu Pei-Yu.
+3. Press **+** twice next to Pork Chop Rice (NT$198) and **Complete sale**.
+4. **Phone:** reload **Card**: **167 points** (NT$198 earns 3). **Receipts** has the new purchase, with *+3 points*.
 
 The new receipt is in time order among today's receipts. The sample data runs until 23:14 on 30 Nov, so a sale made at 14:05 sits between the 16:06 and 11:11 receipts, not always at the top.
 
