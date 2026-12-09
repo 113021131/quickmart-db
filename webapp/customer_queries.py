@@ -64,7 +64,7 @@ ORDER BY c.category_id""", {})
 # ---------------------------------------------------------------- products
 
 def products(conn, store_id, today, q="", category_id=None, max_price=None, in_stock=False,
-             sort="popular", limit=None):
+             sort="popular", limit=None, title="Products, with the stock at your store"):
     """The shop: products with their price, member price, stock at the chosen store, and
     units sold there in the last 30 days (for "Popular"). The filters add WHERE lines."""
     filters = "\n".join(line for line, used in [
@@ -74,7 +74,7 @@ def products(conn, store_id, today, q="", category_id=None, max_price=None, in_s
         ("  AND ss.quantity > 0", in_stock),
     ] if used)
     limit_line = "LIMIT %(limit)s" if limit else ""
-    return _query(conn, "Products, with the stock at your store", f"""
+    return _query(conn, title, f"""
 SELECT p.product_id, p.product_name, p.category_id, c.category_name,
        p.unit_price,
        FLOOR(p.unit_price * %(member_rate)s)  AS member_price,
@@ -98,6 +98,21 @@ ORDER BY {SORTS[sort]}
         "since": today - timedelta(days=POPULAR_DAYS - 1), "until": today + timedelta(days=1),
         "pattern": like_pattern(q), "category_id": category_id, "max_price": max_price,
         "limit": limit})
+
+
+def products_named(conn, names, store_id):
+    """Products found by their names, with the stock at a store. Home uses it for the pairs
+    from Q4 (products bought together), which come back as names."""
+    return _query(conn, "The products in those pairs, with the stock at your store", """
+SELECT p.product_id, p.product_name, p.category_id,
+       p.unit_price,
+       FLOOR(p.unit_price * %(member_rate)s)  AS member_price,
+       ss.quantity                             AS in_stock,
+       ss.reorder_level
+FROM Product p
+LEFT JOIN Store_Stock ss ON ss.product_id = p.product_id AND ss.store_id = %(store_id)s
+WHERE p.product_name IN %(names)s
+ORDER BY p.product_name""", {"member_rate": MEMBER_RATE, "store_id": store_id, "names": tuple(sorted(names))})
 
 
 def product(conn, product_id):

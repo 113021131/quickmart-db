@@ -1,73 +1,163 @@
 {% extends "app/base.html" %}
-{% from "app/_ui.html" import icon, card_face, product_card, product_art, store_chip, order_link, price, add_form %}
+{% from "app/_ui.html" import icon, card_face, product_card, product_art, order_link, price, add_form, logo_mark %}
 {% block title %}Home{% endblock %}
-{% block content %}
-<div class="home-top">
-  <header class="screen-head home-head">
-    {%- if g.customer %}
-    <h1>Hi, {{ g.customer.name }}</h1>
-    <p class="screen-sub">Order ahead and pick it up on your way, or have it delivered.</p>
-    {%- else %}
-    <h1>Order ahead from QuickMart</h1>
-    <p class="screen-sub">Pick it up at any of our {{ g.stores|length }} stores in Taichung, or have it delivered.</p>
-    {%- endif %}
-    {{ store_chip(store) }}
-  </header>
 
-  <div class="home-side">
-    {%- if open_orders and open_orders.rows %}
-    <section class="block" aria-labelledby="open-title">
-      <h2 id="open-title">{{ "Your order" if open_orders.rows|length == 1 else "Your orders" }}</h2>
-      <ul class="list">
-        {%- for o in open_orders.rows %}
-        <li>{{ order_link(o) }}</li>
+{#- A shelf: a heading, then a tinted band with a poster and a row of products that
+    scrolls sideways. The poster says why these products are here. #}
+{% macro shelf(id, title, products, tone, more=None, prefix="") -%}
+<section class="block shelf tone-{{ tone }}" aria-labelledby="{{ id }}-title">
+  <div class="block-head">
+    <h2 id="{{ id }}-title">{{ title }}</h2>
+    {%- if more %}<a href="{{ more }}">See all<span class="visually-hidden">: {{ title }}</span></a>{% endif %}
+  </div>
+  <div class="shelf-band" data-scroller>
+    <div class="shelf-scroll" data-scroller-track>
+      <div class="shelf-poster">{{ caller() }}</div>
+      <ul class="shelf-track">
+        {%- for p in products %}
+        {{ product_card(p, prefix) }}
         {%- endfor %}
       </ul>
-    </section>
-    {%- endif %}
+    </div>
+    <button type="button" class="scroll-btn scroll-prev" data-scroll="-1" hidden>{{ icon("back") }}<span class="visually-hidden">Earlier products: {{ title }}</span></button>
+    <button type="button" class="scroll-btn scroll-next" data-scroll="1" hidden>{{ icon("next") }}<span class="visually-hidden">More products: {{ title }}</span></button>
+  </div>
+</section>
+{%- endmacro %}
 
-    {%- if card %}
-    <section class="mcard" aria-label="Your member card">
-      {{ card_face(card) }}
-      <a class="mcard-cta" href="{{ url_for('member.card') }}">{{ icon("barcode") }}Show barcode</a>
-    </section>
-    {%- else %}
-    <section class="join" aria-labelledby="join-title">
-      <h2 id="join-title">Members pay 10% less</h2>
-      <ul class="perks">
-        <li>{{ icon("check") }}10% off everything you order in the app</li>
-        <li>{{ icon("check") }}Free delivery, every time</li>
-        <li>{{ icon("check") }}1 point for every NT$50 you spend</li>
-      </ul>
-      <a class="btn btn-marigold" href="{{ url_for('member.membership') }}">{{ "Join for free" if g.customer else "See membership" }}</a>
-    </section>
+{% block content %}
+{%- if open_orders and open_orders.rows %}
+<section class="open-orders" aria-labelledby="open-title">
+  <h2 id="open-title" class="visually-hidden">{{ "Your order" if open_orders.rows|length == 1 else "Your orders" }}</h2>
+  <ul class="list">
+    {%- for o in open_orders.rows %}
+    <li>{{ order_link(o) }}</li>
+    {%- endfor %}
+  </ul>
+</section>
+{%- endif %}
+
+{#- The banners: what QuickMart is, membership, and the pair bought together most (Q4). #}
+{%- set top = bundles[0] if bundles else None %}
+<section class="hero" aria-roledescription="carousel" aria-label="QuickMart offers" data-scroller>
+  <div class="hero-track" data-scroller-track>
+    <article class="banner tone-qm" role="group" aria-roledescription="slide" aria-label="1 of {{ 3 if top else 2 }}">
+      <div class="banner-text">
+        {%- if g.customer %}
+        <h1>Hi, {{ g.customer.name }}</h1>
+        <p>Order ahead and pick it up on your way, or have it delivered.</p>
+        {%- else %}
+        <h1>Order ahead from QuickMart</h1>
+        <p>Pick it up at any of our {{ g.stores|length }} stores in Taichung, or have it delivered.</p>
+        {%- endif %}
+        <a class="banner-cta" href="{{ url_for('customer.shop') }}">Start shopping{{ icon("next") }}</a>
+      </div>
+      <div class="banner-art">{{ product_art(2, "Latte (M)") }}{{ product_art(5, "Rice Ball Tuna") }}{{ product_art(1, "Green Tea 600ml") }}</div>
+    </article>
+
+    <article class="banner tone-gold{% if card %} banner-card{% endif %}" role="group" aria-roledescription="slide" aria-label="2 of {{ 3 if top else 2 }}">
+      {%- if card %}
+      <div class="banner-text">
+        <h2>Your member card</h2>
+        <p>You pay 10% less on everything in the app, and delivery is free.</p>
+        <a class="banner-cta" href="{{ url_for('member.card') }}">{{ icon("barcode") }}Show barcode</a>
+      </div>
+      <div class="mcard">{{ card_face(card) }}</div>
+      {%- else %}
+      <div class="banner-text">
+        <h2>Members pay 10% less</h2>
+        <p>Free delivery every time, and 1 point for every NT$50 you spend.</p>
+        <a class="banner-cta" href="{{ url_for('member.membership') }}">{{ "Join for free" if g.customer else "See membership" }}{{ icon("next") }}</a>
+      </div>
+      <div class="banner-art banner-art-card" aria-hidden="true"><span class="mini-card">{{ logo_mark() }}<span>Member</span><span class="mini-card-off">−10%</span></span></div>
+      {%- endif %}
+    </article>
+
+    {%- if top %}
+    <article class="banner tone-{{ top.a.category_id }}" role="group" aria-roledescription="slide" aria-label="3 of 3">
+      <div class="banner-text">
+        <h2>{{ top.a.product_name }} + {{ top.b.product_name }}</h2>
+        <p>Bought together {{ top.times|num }} times in the last 30 days, more than any other pair.</p>
+        <a class="banner-cta" href="#together">See the pairs{{ icon("next") }}</a>
+      </div>
+      <div class="banner-art banner-art-pair">{{ product_art(top.a.category_id, top.a.product_name) }}<span class="plus" aria-hidden="true">+</span>{{ product_art(top.b.category_id, top.b.product_name) }}</div>
+    </article>
     {%- endif %}
   </div>
-</div>
+  <button type="button" class="scroll-btn scroll-prev" data-scroll="-1" hidden>{{ icon("back") }}<span class="visually-hidden">Previous offer</span></button>
+  <button type="button" class="scroll-btn scroll-next" data-scroll="1" hidden>{{ icon("next") }}<span class="visually-hidden">Next offer</span></button>
+  <div class="hero-dots" data-dots hidden></div>
+</section>
 
 <section class="block" aria-labelledby="categories-title">
-  <h2 id="categories-title">Shop by category</h2>
+  <div class="block-head">
+    <h2 id="categories-title">Shop by category</h2>
+    <a href="{{ url_for('customer.shop') }}">See all<span class="visually-hidden"> products</span></a>
+  </div>
   <ul class="categories">
     {%- for c in categories %}
-    <li><a href="{{ url_for('customer.shop', category=c.category_id) }}">{{ product_art(c.category_id) }}<span>{{ c.category_name }}</span></a></li>
+    <li><a class="category tone-{{ c.category_id }}" href="{{ url_for('customer.shop', category=c.category_id) }}">
+      <span class="category-name">{{ c.category_name }}</span>
+      <span class="category-count">{{ c.products|num }} {{ "product" if c.products == 1 else "products" }}</span>
+      {{ product_art(c.category_id) }}</a></li>
     {%- endfor %}
   </ul>
 </section>
 
-<section class="block" aria-labelledby="popular-title">
+{%- call shelf("popular", "Popular at " ~ store.store_name|store_short, popular, "qm", url_for('customer.shop')) %}
+  <p class="poster-kicker">Last 30 days</p>
+  <p class="poster-title">Sold most at this store</p>
+  <p class="poster-text">Everything here is in stock now.</p>
+  {%- if popular %}{{ product_art(popular[0].category_id, popular[0].product_name) }}{% endif %}
+{%- endcall %}
+{%- if not popular %}
+<p class="empty">Nothing is in stock at this store right now. Choose another store.</p>
+{%- endif %}
+
+{%- if right_now %}
+{%- call shelf("now", band_name ~ " favorites", right_now, now_category.category_id, url_for('customer.shop', category=now_category.category_id), "now-") %}
+  <p class="poster-kicker">Right now</p>
+  <p class="poster-title">{{ now_category.category_name }} sells best here in the {{ "night" if band_name == "Night" else band_name|lower }}</p>
+  <p class="poster-text">From what this store sold at this time of day.</p>
+  {{ product_art(now_category.category_id) }}
+{%- endcall %}
+{%- endif %}
+
+{%- if bundles %}
+<section class="block together" id="together" aria-labelledby="together-title">
   <div class="block-head">
-    <h2 id="popular-title">Popular at {{ store.store_name|store_short }}</h2>
-    <a href="{{ url_for('customer.shop') }}">All products</a>
+    <h2 id="together-title">Often bought together</h2>
+    <p>Last 30 days, all stores</p>
   </div>
-  <p class="block-sub">What sold most here in the last 30 days, in stock now.</p>
-  <ul class="products">
-    {%- for p in popular %}
-    {{ product_card(p) }}
-    {%- else %}
-    <li class="empty">Nothing is in stock at this store right now. Choose another store.</li>
+  <ol class="pairs">
+    {%- for b in bundles %}
+    <li class="pair">
+      <p class="pair-times"><strong>{{ b.times|num }}×</strong> in one checkout</p>
+      <div class="pair-items">
+        {%- for p in (b.a, b.b) %}
+        <div class="pair-item">
+          <a class="pair-link" href="{{ url_for('customer.product', product_id=p.product_id) }}">{{ product_art(p.category_id, p.product_name) }}<span class="pair-name">{{ p.product_name }}</span></a>
+          {{ price(p) }}
+          {%- if p.in_stock %}{{ add_form(p, anchor="together") }}{% else %}<p class="pair-out">Out of stock here</p>{% endif %}
+        </div>
+        {%- if loop.first %}<span class="pair-plus" aria-hidden="true">+</span>{% endif %}
+        {%- endfor %}
+      </div>
+    </li>
     {%- endfor %}
-  </ul>
+  </ol>
 </section>
+{%- endif %}
+
+{%- if deals %}
+{%- call shelf("deals", "Member prices", deals, "gold", url_for('customer.shop', sort='price_desc'), "deal-") %}
+  <p class="poster-kicker">{{ "Your card" if card else "Members" }}</p>
+  <p class="poster-title">10% off, biggest savings first</p>
+  {%- if not card %}
+  <a class="poster-link" href="{{ url_for('member.membership') }}">{{ "Join for free" if g.customer else "See membership" }}</a>
+  {%- endif %}
+{%- endcall %}
+{%- endif %}
 
 {%- if picks %}
 <section class="block" aria-labelledby="picks-title">

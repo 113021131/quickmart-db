@@ -20,9 +20,11 @@ Log in      /app/sign-in, Sign up /app/sign-up
 Every screen ends with "Show SQL": the queries it ran (customer_queries.py), and after an
 action, the transaction that did it (customer_actions.py).
 """
+import re
 import secrets
 import threading
 from collections import OrderedDict
+from datetime import timedelta
 from decimal import Decimal
 from functools import wraps
 from urllib.parse import urlsplit
@@ -34,6 +36,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 import customer_actions as actions
 import customer_queries as cq
 import member_queries as mq
+import reports
 from db import app_now, app_today, get_db
 
 bp = Blueprint("customer", __name__, url_prefix="/app")
@@ -81,6 +84,22 @@ def current_store():
         chosen = session.get("store_id")
         g.store = next((s for s in g.stores if s["store_id"] == chosen), g.stores[0])
     return g.store
+
+
+def load_header():
+    """Before every /app screen: what its header shows. The store that prices, stock and
+    pickup are for, and the categories for the Categories menu. Their queries go to Show SQL
+    with the rest. A page asking for itself again (live.js), or a form sent by the page's own
+    script, gets no header, so it skips them."""
+    if is_live() or from_script():
+        return
+    current_store()
+    found = cq.categories(get_db())
+    g.chrome.append(found)
+    g.categories = found["rows"]
+
+
+bp.before_request(load_header)
 
 
 def login_required(message, back=None):
@@ -245,29 +264,68 @@ def totals(lines, fulfilment=None):
 
 # ---------------------------------------------------------------- home, shop, product, stores
 
+TIME_BANDS = [(6, 10, "Morning"), (10, 14, "Lunch"), (14, 17, "Afternoon"), (17, 21, "Evening")]
+
+
+def time_band(hour):
+    """The part of the day an hour falls in, numbered as Q2 numbers them: (3, "Afternoon")."""
+    for number, (start, end, name) in enumerate(TIME_BANDS, start=1):
+        if start <= hour < end:
+            return number, name
+    return 5, "Night"
+
+
 @bp.get("/")
 def home():
     conn, store, today = get_db(), current_store(), app_today()
-    popular = cq.products(conn, store["store_id"], today, in_stock=True, limit=8)
-    categories = cq.categories(conn)
+    store_id, since = store["store_id"], today - timedelta(days=cq.POPULAR_DAYS - 1)
+    popular = cq.products(conn, store_id, today, in_stock=True, limit=10,
+                          title="Popular: most units sold at your store in the last 30 days")
+
+    # Q2 picks the "Right now" shelf: the category that sells best at this store at this
+    # time of day (over the last 30 days), and its products that are in stock.
+    band_number, band_name = time_band(app_now().hour)
+    bands = reports.best_category_by_time(conn, since, today, store_id=store_id)
+    bands["title"] = "Q2. " + bands["title"]
+    winner = next((r for r in bands["rows"] if r["time_band"].startswith(str(band_number))), None)
+    now_category = winner and next(
+        (c for c in g.categories if c["category_name"] == winner["top_category"]), None)
+    right_now = now_category and cq.products(
+        conn, store_id, today, category_id=now_category["category_id"], in_stock=True, limit=10,
+        title=f"Right now: {now_category['category_name']}, in stock at your store")
+
+    # Q4 fills "Often bought together": the pairs come back as names, so find the products.
+    pairs = reports.bought_together(conn, since, today, limit=3)
+    pairs["title"] = "Q4. " + pairs["title"]
+    names = {r[side] for r in pairs["rows"] for side in ("product_a", "product_b")}
+    paired = cq.products_named(conn, names, store_id) if names else None
+    by_name = {p["product_name"]: p for p in paired["rows"]} if paired else {}
+    bundles = [{"a": by_name[r["product_a"]], "b": by_name[r["product_b"]], "times": r["times_together"]}
+               for r in pairs["rows"] if r["product_a"] in by_name and r["product_b"] in by_name]
+
+    deals = cq.products(conn, store_id, today, in_stock=True, sort="price_desc", limit=10,
+                        title="Member prices: the biggest savings first")
     open_orders = cq.my_orders(conn, g.customer["customer_id"], open_only=True) if g.customer else None
     card = picks = None
     if is_member():
         card = mq.member_card(conn, g.customer["member_id"])
         picks = mq.picks_for_you(conn, g.customer["member_id"], limit=4)
     return render_template("app/home.html", store=store, popular=popular["rows"],
-                           categories=categories["rows"], open_orders=open_orders,
+                           categories=g.categories, open_orders=open_orders,
                            card=card["rows"][0] if card else None, picks=picks,
-                           queries=screen_queries(open_orders, card, popular, picks, categories))
+                           band_name=band_name, now_category=now_category,
+                           right_now=right_now["rows"] if right_now else [],
+                           bundles=bundles, deals=deals["rows"],
+                           queries=screen_queries(open_orders, card, popular, bands, right_now,
+                                                  pairs, paired, deals, picks))
 
 
 @bp.get("/shop")
 def shop():
     conn, store = get_db(), current_store()
     q = request.args.get("q", "").strip()[:SEARCH_MAX]
-    categories = cq.categories(conn)
     category_id = _arg_int("category")
-    category = next((c for c in categories["rows"] if c["category_id"] == category_id), None)
+    category = next((c for c in g.categories if c["category_id"] == category_id), None)
     if category_id is not None and category is None:
         abort(404, f"There's no category {category_id} in the shop.")
     max_price = _arg_int("price")
@@ -280,10 +338,10 @@ def shop():
     found = cq.products(conn, store["store_id"], app_today(), q=q, category_id=category_id,
                         max_price=max_price, in_stock=in_stock, sort=sort)
     return render_template("app/shop.html", store=store, q=q, category=category,
-                           categories=categories["rows"], max_price=max_price, sort=sort,
+                           categories=g.categories, max_price=max_price, sort=sort,
                            in_stock=in_stock, products=found["rows"],
                            filtered=bool(q or category or max_price or in_stock),
-                           queries=screen_queries(found, categories))
+                           queries=screen_queries(found))
 
 
 @bp.get("/shop/<int:product_id>")
@@ -605,6 +663,49 @@ def order_status(o):
     """An order's status in words: 'Ready for pickup', 'On its way to you', ..."""
     pickup, delivery = ORDER_STEPS[o["status"]]
     return delivery if o["fulfilment"] == "Delivery" else pickup
+
+
+ART_KINDS = [   # words in a product's name -> its drawing (_ui.html, product_art). First match wins.
+    (("iced",), "iced"), (("americano", "latte", "cappuccino"), "hot"),
+    (("fresh milk",), "carton"), (("chocolate milk", "lemon tea", "soy milk"), "drinkbox"),
+    (("yogurt drink",), "shot"), (("pudding", "greek yogurt"), "dessert"),
+    (("tea 6", "water", "cola 6", "sports drink", "juice"), "bottle"),
+    (("chips", "crackers", "gummy"), "bag"), (("chocolate bar", "candy"), "bar"),
+    (("pineapple cake", "cookies"), "giftbox"), (("noodles",), "noodles"),
+    (("bento", "pork chop", "fried rice", "curry rice"), "bento"), (("rice ball",), "riceball"),
+    (("tea egg",), "egg"), (("sandwich",), "sandwich"), (("oden",), "oden"),
+    (("sweet potato",), "potato"), (("croissant",), "croissant"), (("bun", "bread"), "bun"),
+    (("toast",), "loaf"), (("cake slice",), "cake"),
+    (("tissue", "masks", "bandages", "hand warmer"), "pack"), (("toothbrush",), "toothbrush"),
+    (("razor",), "razor"), (("umbrella",), "umbrella"), (("cable",), "cable"),
+    (("batteries",), "battery"), (("sanitizer", "shampoo"), "pump"),
+]
+
+
+@bp.app_template_global()
+def art_kind(product_name):
+    """Which drawing a product gets, from its name. A product no rule knows gets its
+    category's drawing."""
+    name = (product_name or "").lower()
+    return next((kind for words, kind in ART_KINDS if any(w in name for w in words)), None)
+
+
+SIZE = re.compile(r"(?:\b(\d+(?:\.\d+)?)\s?(ml|l|g|kg|pc)|\bx(\d+)|\(([SML])\))$", re.I)
+
+
+@bp.app_template_filter("size_tag")
+def size_tag(product_name):
+    """The size printed on a product's tag: 'Oolong Tea 600ml' -> '600 ml', 'Latte (M)' ->
+    'Size M', 'Tissue Pack x10' -> '10 pack'. None when the name has no size."""
+    found = SIZE.search(product_name or "")
+    if not found:
+        return None
+    amount, unit, count, cup = found.groups()
+    if cup:
+        return f"Size {cup.upper()}"
+    if count:
+        return f"{count} pack"
+    return f"{amount} {unit.lower() if unit.lower() != 'l' else 'L'}"
 
 
 @bp.app_template_filter("store_short")

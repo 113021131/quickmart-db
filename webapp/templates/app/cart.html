@@ -1,11 +1,11 @@
 {% extends "app/base.html" %}
-{% from "app/_ui.html" import icon, product_art, stock_line, store_chip %}
+{% from "app/_ui.html" import icon, product_art, stock_line %}
 {% from "app/_cart_line.html" import qty_form with context %}
 {% block title %}Cart{% endblock %}
 {% block content %}
 <header class="screen-head">
   <h1>Your cart</h1>
-  {{ store_chip(store, back=url_for('customer.cart')) }}
+  <p class="screen-sub">Prices and stock at {{ store.store_name|store_short }}.</p>
 </header>
 
 <div id="cart-view" data-swap>
@@ -17,7 +17,7 @@
     <ul class="cart-list">
       {%- for l in lines %}
       <li class="cart-line" id="line-{{ l.product_id }}">
-        {{ product_art(l.category_id) }}
+        {{ product_art(l.category_id, l.product_name) }}
         <div class="cart-main">
           <a class="cart-name" href="{{ url_for('customer.product', product_id=l.product_id) }}">{{ l.product_name }}</a>
           <span class="row-sub">{{ l.price|money }} each{% if is_member() %}, member price{% endif %}</span>

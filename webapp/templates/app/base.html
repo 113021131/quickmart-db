@@ -1,10 +1,10 @@
-{%- from "app/_ui.html" import icon, flashes, sql_panel -%}
+{%- from "app/_ui.html" import icon, flashes, sql_panel, logo_mark, product_art -%}
 <!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#1b64be">
+  <meta name="theme-color" content="#ffffff">
   <title>{% block title %}{% endblock %} · QuickMart</title>
   <link rel="icon" href="{{ url_for('static', filename='favicon.svg') }}" type="image/svg+xml">
   <link rel="stylesheet" href="{{ url_for('static', filename='customer.css') }}">
@@ -29,36 +29,75 @@
     }.get(request.endpoint) %}
 <body class="app">
   <a class="skip-link" href="#main">Skip to content</a>
-  <header class="topbar">
-    <div class="topbar-row">
-      <a class="brand" href="{{ url_for('customer.home') }}"><span class="brand-q" aria-hidden="true">Q</span>QuickMart</a>
-      <nav class="topnav" aria-label="Main">
+  {%- set store = g.get("store") %}
+  {%- set categories = g.get("categories") or [] %}
+  {#- The thin strip along the very top (computers only): the other screens of the app. #}
+  <div class="utility">
+    <div class="wrap utility-row">
+      <p class="utility-note">{{ icon("clock") }}Order ahead for pickup or delivery
+        {%- if g.get("stores") %} from {{ g.stores|length }} stores in Taichung{% endif %}</p>
+      <nav aria-label="Your QuickMart">
         <ul>
           {%- for endpoint, label, name in [
-                ("customer.home", "Home", "home"),
-                ("customer.shop", "Shop", "shop"),
-                ("customer.orders", "Orders", "orders"),
-                ("member.card" if member else "member.membership", "Member card" if member else "Membership", "card")] %}
+                ("customer.stores", "Stores", "stores"),
+                ("member.card" if member else "member.membership", "Member card" if member else "Membership", "card"),
+                ("customer.orders", "Orders", "orders")] %}
           <li><a href="{{ url_for(endpoint) }}"{% if request.endpoint == endpoint %} aria-current="page"{% elif section == name %} aria-current="true"{% endif %}>{{ label }}</a></li>
           {%- endfor %}
+          <li><a href="{{ url_for('customer.chat') }}"{% if section == "chat" %} aria-current="page"{% endif %}>Chat
+            {%- if unread %}<span class="count">{{ unread }}<span class="visually-hidden"> new {{ "reply" if unread == 1 else "replies" }}</span></span>{% endif %}</a></li>
         </ul>
       </nav>
-      {%- if request.endpoint != "customer.shop" %}{# the shop has its own search box #}
+    </div>
+  </div>
+
+  <header class="topbar">
+    <div class="wrap topbar-row">
+      <a class="brand" href="{{ url_for('customer.home') }}">{{ logo_mark() }}<span class="brand-name">Quick<span>Mart</span></span><span class="visually-hidden">, home</span></a>
+      {%- if categories %}
+      <details class="catmenu" data-menu>
+        <summary>{{ icon("grid") }}<span>Categories</span>{{ icon("down") }}</summary>
+        <div class="catmenu-panel">
+          <ul>
+            {%- for c in categories %}
+            <li><a href="{{ url_for('customer.shop', category=c.category_id) }}">{{ product_art(c.category_id) }}<span>{{ c.category_name }}</span></a></li>
+            {%- endfor %}
+          </ul>
+          <a class="catmenu-all" href="{{ url_for('customer.shop') }}">All products{{ icon("next") }}</a>
+        </div>
+      </details>
+      {%- endif %}
       <form class="topsearch" method="get" action="{{ url_for('customer.shop') }}" role="search">
         <label class="visually-hidden" for="top-q">Search the shop</label>
-        <input id="top-q" type="search" name="q" maxlength="100" autocomplete="off" placeholder="Search the shop">
+        <input id="top-q" type="search" name="q" maxlength="100" autocomplete="off" placeholder="Search products"
+          {%- if request.endpoint == "customer.shop" and request.args.get("q") %} value="{{ request.args.get('q')[:100] }}"{% endif %}>
         <button type="submit" class="topsearch-go">{{ icon("search") }}<span class="visually-hidden">Search</span></button>
       </form>
-      {%- endif %}
       <div class="topbar-icons">
-        <a class="icon-link" href="{{ url_for('customer.chat') }}"{% if section == "chat" %} aria-current="page"{% endif %}>{{ icon("chat") }}<span class="icon-link-label">Chat</span>
+        <a class="icon-link chat-link" href="{{ url_for('customer.chat') }}"{% if section == "chat" %} aria-current="page"{% endif %}>{{ icon("chat") }}<span class="icon-link-label">Chat</span>
           {%- if unread %}<span class="count">{{ unread }}<span class="visually-hidden"> new {{ "reply" if unread == 1 else "replies" }}</span></span>{% endif %}</a>
-        <a class="icon-link" href="{{ url_for('customer.cart') }}"{% if section == "cart" %} aria-current="page"{% endif %}>{{ icon("cart") }}<span class="icon-link-label">Cart</span>
+        <a class="icon-link cart-link" href="{{ url_for('customer.cart') }}"{% if section == "cart" %} aria-current="page"{% endif %}>{{ icon("cart") }}<span class="icon-link-label">Cart</span>
           <span class="count" data-cart-count{% if not cart_count() %} hidden{% endif %}><span data-cart-number>{{ cart_count() }}</span><span class="visually-hidden"> in cart</span></span></a>
         <a class="icon-link account-link" href="{{ url_for('customer.account') }}"{% if section == "account" %} aria-current="page"{% endif %}>{{ icon("person") }}<span class="icon-link-label">{{ customer.name if customer else "Log in" }}</span></a>
+        {%- if not customer %}
+        <a class="signup-link" href="{{ url_for('customer.sign_up') }}"{% if request.endpoint == "customer.sign_up" %} aria-current="page"{% endif %}>Sign up</a>
+        {%- endif %}
       </div>
     </div>
   </header>
+
+  {#- Where the prices, stock and pickup are from, on every screen, with a way to change it. #}
+  {%- if store %}
+  <div class="servicebar">
+    <div class="wrap servicebar-row">
+      <span class="service-mode">{{ icon("bag") }}Pickup or delivery</span>
+      <p class="service-store">{{ icon("pin") }}<span>Your store: <strong>{{ store.store_name|store_short }}</strong></span>
+        {%- if request.endpoint != "customer.stores" %}
+        <a href="{{ url_for('customer.stores', next=request.full_path.rstrip('?')) }}">Change<span class="visually-hidden"> store</span></a>
+        {%- endif %}</p>
+    </div>
+  </div>
+  {%- endif %}
 
   <main id="main" class="page">
     {{ flashes() }}

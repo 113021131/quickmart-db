@@ -1,13 +1,24 @@
 {% extends "app/base.html" %}
-{% from "app/_ui.html" import icon, product_art, product_card, price, stock_line, store_chip %}
+{% from "app/_ui.html" import icon, product_art, product_card, price, stock_line %}
 {% block title %}{{ p.product_name }}{% endblock %}
 {% block content %}
-<header class="screen-head">
-  <a class="back" href="{{ url_for('customer.shop', category=p.category_id) }}">{{ icon("back") }}{{ p.category_name }}</a>
-</header>
+<nav class="crumbs" aria-label="Where you are">
+  <ol>
+    <li><a href="{{ url_for('customer.home') }}">Home</a></li>
+    <li><a href="{{ url_for('customer.shop', category=p.category_id) }}">{{ p.category_name }}</a></li>
+    <li><span aria-current="page">{{ p.product_name }}</span></li>
+  </ol>
+</nav>
 
 <article class="product-page" id="p-{{ p.product_id }}">
-  <div class="product-hero">{{ product_art(p.category_id) }}</div>
+  <div class="product-hero">
+    <div class="product-pic">
+      {{- product_art(p.category_id, p.product_name) }}
+      {%- set size = p.product_name|size_tag %}
+      {%- if size %}<span class="size-tag" aria-hidden="true">{{ size }}</span>{% endif -%}
+    </div>
+  </div>
+
   <div class="product-info">
     <h1>{{ p.product_name }}</h1>
     {{ price(p, "large") }}
@@ -15,26 +26,29 @@
     <p class="member-nudge">Members pay {{ p.member_price|money }} in the app. <a href="{{ url_for('member.membership') }}">Join for free</a></p>
     {%- endif %}
 
-    <p class="here">{{ store.store_name|store_short }}: {{ stock_line(here.in_stock if here else None, here.reorder_level if here else None) }}</p>
-    {%- if here and here.in_stock and here.in_stock > 0 %}
-    <form class="add-big" method="post" action="{{ url_for('customer.cart') }}" data-add>
-      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <input type="hidden" name="product_id" value="{{ p.product_id }}">
-      <input type="hidden" name="next" value="{{ request.path }}">
-      <label class="field qty-field">
-        <span class="field-label">Quantity</span>
-        <select name="quantity">
-          {%- for n in range(1, [20, here.in_stock]|min + 1) %}
-          <option value="{{ n }}">{{ n }}</option>
-          {%- endfor %}
-        </select>
-      </label>
-      <button type="submit" class="btn btn-primary">{{ icon("cart") }}Add to cart</button>
-    </form>
-    {%- else %}
-    <p class="small-print">Out of stock at your store. Choose a store that has it below, then order from there.</p>
-    {%- endif %}
-    <p class="in-cart" data-in-cart{% if not in_cart %} hidden{% endif %}>In your cart: <span data-in-cart-number>{{ in_cart }}</span>. <a href="{{ url_for('customer.cart') }}">Go to cart</a></p>
+    <div class="buy-box">
+      <p class="here">{{ icon("pin") }}<span>{{ store.store_name|store_short }}:</span> {{ stock_line(here.in_stock if here else None, here.reorder_level if here else None) }}</p>
+      {%- if here and here.in_stock and here.in_stock > 0 %}
+      <form class="add-big" method="post" action="{{ url_for('customer.cart') }}" data-add>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="product_id" value="{{ p.product_id }}">
+        <input type="hidden" name="next" value="{{ request.path }}">
+        <label class="field qty-field">
+          <span class="field-label">Quantity</span>
+          <select name="quantity">
+            {%- for n in range(1, [20, here.in_stock]|min + 1) %}
+            <option value="{{ n }}">{{ n }}</option>
+            {%- endfor %}
+          </select>
+        </label>
+        <button type="submit" class="btn btn-primary">{{ icon("cart") }}Add to cart</button>
+      </form>
+      <p class="buy-note">{{ icon("bag") }}Pick it up at {{ store.store_name|store_short }}, or have it delivered.</p>
+      {%- else %}
+      <p class="small-print">Out of stock at your store. Choose a store that has it below, then order from there.</p>
+      {%- endif %}
+      <p class="in-cart" data-in-cart{% if not in_cart %} hidden{% endif %}>In your cart: <span data-in-cart-number>{{ in_cart }}</span>. <a href="{{ url_for('customer.cart') }}">Go to cart</a></p>
+    </div>
 
     <section class="block" aria-labelledby="stock-title">
       <h2 id="stock-title">Stock at every store</h2>
@@ -64,12 +78,14 @@
 </article>
 
 {%- if with_it %}
-<section class="block" aria-labelledby="with-title">
-  <h2 id="with-title">Often bought with it</h2>
-  <p class="block-sub">In the same purchase, by other QuickMart shoppers.</p>
+<section class="block with-it" aria-labelledby="with-title">
+  <div class="block-head">
+    <h2 id="with-title">Often bought with it</h2>
+    <p>In the same purchase, by other shoppers</p>
+  </div>
   <ul class="products products-row">
     {%- for w in with_it %}
-    {{ product_card(w) }}
+    {{ product_card(w, "with-") }}
     {%- endfor %}
   </ul>
 </section>

@@ -2,16 +2,19 @@
 
 :root {
   color-scheme: light;
-  --page: #f5f6f8;            /* page background */
+  /* The same blue, ink and lines as the customer app (customer.css). */
+  --page: #f4f6f9;            /* page background */
   --surface: #ffffff;         /* cards and chart background */
-  --ink: #191919;             /* main text */
-  --ink-2: #666666;           /* secondary text, axis labels */
-  --line: #e7e7e7;            /* hairlines and gridlines */
-  --line-strong: #c2c2c2;     /* chart baseline, input borders */
-  --input-border: #cfd3d9;
-  --accent: #1b64be;          /* links and buttons */
-  --accent-hover: #1757ac;
-  --accent-wash: #eef5fe;
+  --ink: #1d2433;             /* main text */
+  --ink-2: #5b6474;           /* secondary text, axis labels: 6:1 on white */
+  --line: #e2e7ee;            /* hairlines and gridlines */
+  --line-strong: #b9c2ce;     /* chart baseline, input borders */
+  --input-border: #cdd5df;
+  --accent: #1b64be;          /* QuickMart blue: links and buttons */
+  --accent-hover: #15539f;
+  --accent-wash: #e3f1ff;
+  --marigold: #ffc61a;
+  --marigold-deep: #f0a800;
   --series: #257de0;          /* chart bars (one series, one color) */
   --series-hover: #519ced;
   --track: #cce3fd;           /* a meter's unfilled part: a lighter step of the same blue */
@@ -61,11 +64,13 @@ h1, h2, h3 { line-height: 1.25; }
 .header-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding-top: 14px; padding-bottom: 6px; }
 .brand { display: flex; align-items: center; gap: 10px; color: var(--ink); text-decoration: none; }
 .brand:hover { color: var(--ink); }
-.brand-mark {
-  display: grid; place-items: center; width: 32px; height: 32px; border-radius: 9px;
-  background: var(--accent); color: #fff; font-weight: 700; font-size: 17px;
-}
-.brand-name { font-size: 19px; font-weight: 700; letter-spacing: -0.01em; }
+/* The QuickMart mark: a Q that is also a clock, with a marigold tail (as in the customer app). */
+.logo-mark { flex: none; width: 32px; height: 32px; overflow: visible; }
+.logo-ring { fill: none; stroke: var(--accent); stroke-width: 4.4; }
+.logo-hands { fill: none; stroke: var(--ink); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.logo-tail { fill: none; stroke: var(--marigold-deep); stroke-width: 4.8; stroke-linecap: round; }
+.brand-name { color: var(--accent); font-size: 20px; font-weight: 800; letter-spacing: -0.02em; }
+.brand-name span { color: var(--ink); }
 .brand-sub { color: var(--ink-2); font-size: 14px; padding-left: 10px; border-left: 1px solid var(--line); }
 .today { margin: 0; font-size: 13.5px; color: var(--ink-2); }
 .today strong { color: var(--ink); font-weight: 600; margin-left: 4px; }
