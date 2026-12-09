@@ -3,11 +3,13 @@
 Run it:          python app.py              -> http://127.0.0.1:5000
 Reset the data:  flask --app app reset-db   (reloads schema.sql + seed.sql)
 
-pages.py holds the HTML pages (templates/ and static/). This file holds the JSON API
-under /api: every report answer includes "sql", the exact query MySQL ran.
+pages.py holds the staff pages and member.py the member app at /app (templates/ and
+static/). This file holds the JSON API under /api: every report answer includes "sql",
+the exact query MySQL ran.
 Dates are written 2026-11-30. "Today" is 2026-11-30 unless APP_TODAY in .env says otherwise.
 """
 import os
+import secrets
 from datetime import date, datetime
 from decimal import Decimal
 
@@ -15,11 +17,12 @@ import click
 import pymysql
 from flask import Flask, abort, jsonify, render_template, request
 from flask.json.provider import DefaultJSONProvider
-from werkzeug.exceptions import HTTPException
+from werkzeug.exceptions import HTTPException, NotFound
 
 import reports
 from checkout import PAYMENT_METHODS, CheckoutError, checkout
 from db import app_today, close_db, get_db, reset_database, settings
+from member import bp as member_blueprint
 from pages import bp as pages_blueprint
 from params import arg_date, arg_int, date_range, json_int
 
@@ -42,7 +45,12 @@ class JSONProvider(DefaultJSONProvider):
 app = Flask(__name__)
 app.json = JSONProvider(app)
 app.teardown_appcontext(close_db)
+# The member app keeps who is signed in in a signed cookie. Set SECRET_KEY in .env to stay
+# signed in when the server restarts; without it, every start makes a new random key.
+app.secret_key = os.getenv("SECRET_KEY") or secrets.token_hex(32)
+app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax")
 app.register_blueprint(pages_blueprint)
+app.register_blueprint(member_blueprint)
 app_today()  # stop right away, with a clear message, if APP_TODAY in .env is not a date
 
 
@@ -60,6 +68,12 @@ ERROR_TITLES = {
 def error_answer(status, message):
     if request.path.startswith("/api"):
         return jsonify(error=message), status
+    if request.path == "/app" or request.path.startswith("/app/"):
+        # The member app's screens get its own error page, with its look and links.
+        if status == 404 and message == NotFound.description:
+            message = "There's no screen at this address in the member app."
+        return render_template("member/error.html", status=status,
+                               title=ERROR_TITLES.get(status, "Error"), message=message), status
     return render_template("error.html", status=status, title=ERROR_TITLES.get(status, "Error"),
                            message=message), status
 

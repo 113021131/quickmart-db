@@ -17,6 +17,8 @@
   const noMatchText = form.querySelector("[data-no-match-text]");
   const employee = form.querySelector("select[name=employee_id]");
   const member = form.querySelector("select[name=member_id]");
+  const cardInput = form.querySelector("[data-member-card]");
+  const cardNote = form.querySelector("[data-member-card-note]");
   const cartLines = form.querySelector("[data-cart-lines]");
   const cartEmpty = form.querySelector("[data-cart-empty]");
   const cartTotal = form.querySelector("[data-cart-total]");
@@ -177,6 +179,48 @@
     }
   });
 
+  // ------------------------------------------------------------ member card
+
+  // A barcode scanner works like a keyboard: it types the card number (QM000087) and
+  // presses Enter. Find the member with that card and choose them in the Member list.
+  const cardNoteText = cardNote.textContent;
+
+  function showCardNote(text, isError) {
+    cardNote.textContent = text;
+    cardNote.classList.toggle("is-error", isError);
+  }
+
+  function useCard() {
+    const number = cardInput.value.trim().toUpperCase();
+    if (!number) {
+      showCardNote(cardNoteText, false);
+      return;
+    }
+    const option = [...member.options].find((o) => o.dataset.card === number);
+    if (option) {
+      member.value = option.value;
+      showCardNote(`Card ${number}: ${option.dataset.name}.`, false);
+    } else {
+      member.value = "";  // don't leave an earlier member on this sale
+      showCardNote(`No member has card ${number}. The sale is for a walk-in customer.`, true);
+    }
+  }
+
+  function clearCard() {
+    cardInput.value = "";
+    showCardNote(cardNoteText, false);
+  }
+
+  cardInput.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") useCard();
+  });
+  cardInput.addEventListener("change", useCard);
+  // Choosing someone else in the list: the card number no longer belongs to the sale.
+  member.addEventListener("change", () => {
+    const chosen = member.selectedOptions[0];
+    if (cardInput.value && (!chosen || chosen.dataset.card !== cardInput.value.trim().toUpperCase())) clearCard();
+  });
+
   // Enter in a quantity or the search box must not complete the sale by accident.
   form.addEventListener("keydown", (event) => {
     if (event.key === "Enter" && event.target.matches("input")) event.preventDefault();
@@ -288,6 +332,7 @@
     }
     for (const p of products) setQuantity(p, 0);
     member.value = "";  // the next customer starts as a walk-in; cashier and payment stay
+    clearCard();
     buildReceipt(sale, who);
     lastSaleText.textContent = `#${sale.sale_id} · ${money(sale.total)}`;
     lastSale.hidden = false;

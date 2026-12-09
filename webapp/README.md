@@ -1,21 +1,24 @@
 # Webpage (Stage 2, optional, extra points)
 
-A Flask + MySQL webpage that runs on localhost: the six pages from the [project plan](../docs/project-plan.md), each with a **Show SQL** button, and the JSON API behind them.
+A Flask + MySQL webpage that runs on localhost: the six staff pages from the [project plan](../docs/project-plan.md), each with a **Show SQL** button, the JSON API behind them, and a **member app** at `/app`: the customer side, like a convenience-store app on a phone (see [Member app](#member-app)).
 
 The plan says to build on the 11/24 tutorial template. That template isn't in the repo yet, so these pages are plain Flask templates: the HTML is in `templates/`, the look in `static/style.css`. If the template is uploaded later, the pages can be moved onto it.
 
 | File | What it does |
 |---|---|
 | `app.py` | The Flask app: the JSON API under `/api`, error pages, and the `reset-db` command |
-| `pages.py` | The six webpage routes, and the number formats (NT$1,234 · 69.7%) |
-| `templates/` | The HTML of each page. `base.html` is the layout around every page; `_macros.html` has the tables, filters and the Show SQL box |
-| `static/` | `style.css`; `app.js` (Show SQL copy button, chart tooltips); `checkout.js` (the cart and the sale) |
+| `pages.py` | The six staff page routes, and the number formats (NT$1,234 · 69.7%) |
+| `member.py` | The member app's screens under `/app`, and signing in and out |
+| `member_queries.py` | The member app's SQL: one member's card, points, receipts, stores and stock |
+| `barcode.py` | Draws the member card's Code 128 barcode as an SVG |
+| `templates/` | The HTML of each page. `base.html` is the layout around every staff page; `_macros.html` has the tables, filters and the Show SQL box. `member/` holds the member app's screens |
+| `static/` | `style.css`; `app.js` (Show SQL copy button, chart tooltips); `checkout.js` (the cart and the sale); `member.css` (the member app's look); `fonts/` (M PLUS Rounded 1c, under the SIL Open Font License in `OFL.txt`) |
 | `charts.py` | The geometry of the dashboard's revenue-by-hour chart (an SVG drawn by the template) |
 | `reports.py` | The SQL: Q1–Q8 from `queries/queries.sql` with their dates and store turned into parameters, plus the dashboard queries |
 | `checkout.py` | The checkout transaction: saves the sale and lowers the stock together, or does nothing |
 | `params.py` | Reads and checks the URL parameters (dates, store, limits) |
 | `db.py` | Reads `.env`, opens the MySQL connection, runs a query and keeps its SQL for the **Show SQL** button |
-| `tests/` | 104 tests of the pages, the API and the checkout. They use a separate `quickmart_test` database, so your own data is never touched |
+| `tests/` | 190 tests of the pages, the API, the checkout and the member app. They use a separate `quickmart_test` database, so your own data is never touched |
 
 ## Setup
 
@@ -33,7 +36,7 @@ The plan says to build on the 11/24 tutorial template. That template isn't in th
    ```
    python app.py
    ```
-   Open <http://127.0.0.1:5000>. You should see the dashboard for Mon 30 Nov 2026. If the password is wrong or MySQL isn't running, the page says so.
+   Open <http://127.0.0.1:5000>. You should see the dashboard for Mon 30 Nov 2026. If the password is wrong or MySQL isn't running, the page says so. The member app is at <http://127.0.0.1:5000/app>.
 
    If port 5000 is taken (on a Mac, AirPlay Receiver uses it), add `PORT=5001` to `.env` and open <http://127.0.0.1:5001> instead.
 
@@ -52,7 +55,7 @@ python -m pytest
 | Page | URL | What it shows | Query | Filters |
 |---|---|---|---|---|
 | Dashboard | `/` | Checkouts, units, revenue and profit for one day; revenue by hour; sales per store | dashboard | day, store |
-| Checkout | `/checkout` | The point of sale: pick products, cashier, member and payment, then **Complete sale** | INSERT + UPDATE | store |
+| Checkout | `/checkout` | The point of sale: pick products, cashier, member (or scan their member card) and payment, then **Complete sale** | INSERT + UPDATE | store |
 | Restock alerts | `/restock` | Products at or below their reorder level, with the supplier to call; slow-moving stock | Q1, Q8 | store, as of |
 | Reports | `/reports` | Profit by category; best-selling category in each time of day; employee ranking | Q3, Q2, Q7 | store, dates |
 | Bought together | `/bought-together` | Product pairs bought in the same checkout most often | Q4 | dates, at least, top |
@@ -74,6 +77,38 @@ The demo story from the project plan, step by step:
 6. Back on the **Dashboard**, today's revenue is NT$250 higher.
 
 To show that nothing half-saves, try selling more than is left (for example 50 Green Tea): the sale is refused with "Not enough stock", and no stock changes.
+
+## Member app
+
+The customer side of QuickMart, at <http://127.0.0.1:5000/app>. It is made for a phone (on a computer it shows as a phone-wide column) and only shows the signed-in member's own data. Like the staff pages, every screen ends with **Show SQL**: each query the screen ran, as MySQL ran it.
+
+| Screen | URL | What it shows | SQL in `member_queries.py` |
+|---|---|---|---|
+| Sign in | `/app/sign-in` | Sign in with a phone number, or pick one of three sample members | `member_by_phone`, `sample_members` |
+| Home | `/app/` | The member card with points; this month and last month; *Your usual* (the products bought most, with the stock at the member's store); *Picked for you*; the latest receipt | `member_card`, `months`, `my_stores`, `usual_products`, `picks_for_you`, `receipts` |
+| Card | `/app/card` | The card's barcode to scan at the counter, and the points per month | `member_card`, `months`, `receipts` |
+| Receipts | `/app/receipts` | Every purchase, newest first, by month, with its points | `receipts` |
+| One receipt | `/app/receipts/<id>` | Store, time, cashier, what was bought, payment, points earned | `receipt` |
+| Stores | `/app/stores?q=` | **Check stock**: a product's stock at every store. Then every store, the member's most visited first | `stock_search`, `my_stores` |
+| Me | `/app/me` | Account details, spending by category this month, and visits by time of day | `spending_by_category`, `shopping_times` |
+
+**Signing in.** The member types the phone number on their card (`0999-924-800`, `0999924800` and `+886 999 924 800` all work), or picks a sample member. The schema has no passwords, so this is a demo sign-in: a real app would also text the member a code. Signing in is kept in a signed cookie; set `SECRET_KEY` in `.env` to stay signed in when the server restarts.
+
+**Points.** Points aren't stored anywhere, so the schema didn't change. They are counted from the receipts: every full NT$50 in one purchase earns 1 point (`FLOOR(total / 50)`), so NT$99 earns 1 and NT$100 earns 2.
+
+**The card's barcode.** The card number is `QM` and the member ID in 6 digits (member 87 is `QM000087`). `barcode.py` draws it as a Code 128 barcode, which any barcode scanner or phone barcode app reads. The staff **Checkout** page has a **Member card** box: a USB barcode scanner types the number and presses Enter (like a keyboard), and the member is chosen.
+
+**Only your own data.** Every query has `WHERE ... member_id = <the signed-in member>`. Changing the receipt number in the address to someone else's sale gives the same answer as a number that doesn't exist: "There's no receipt 108 on your card."
+
+### Demo: from the counter to the app
+
+1. `flask --app app reset-db`, then `python app.py`.
+2. Open <http://127.0.0.1:5000/app> and choose the sample member **Liu Pei-Yu**. The card shows **164 points**. Press **Card** to see the barcode.
+3. In another tab, open **Checkout** and pick the store *QuickMart Taichung Station*. In **Member card**, type `QM000087` and press Enter (or scan the phone screen with a barcode scanner): the member becomes Liu Pei-Yu.
+4. Press **+** twice next to Pork Chop Rice (NT$198) and **Complete sale**.
+5. Back in the member app, reload **Home**: **167 points** (NT$198 earns 3). Under **Receipts** the new receipt is in November with *+3 points*; open it to see the items, the cashier and the payment.
+
+The new receipt is in time order among today's receipts. The sample data runs until 23:14 on 30 Nov, so a sale made at 14:05 sits between the 16:06 and 11:11 receipts, not always at the top.
 
 ## "Today"
 

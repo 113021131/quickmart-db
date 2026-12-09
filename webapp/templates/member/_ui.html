@@ -1,0 +1,87 @@
+{# Building blocks of the member app. Import them with
+   {% from "member/_ui.html" import icon, card_face, receipt_link, stock_line, sql_panel %} #}
+
+
+{# Line icons, 24x24, drawn in the text color. They are decoration: the words next to them
+   carry the meaning, so screen readers skip them. #}
+{% macro icon(name) -%}
+<svg class="icon icon-{{ name }}" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false">
+{%- if name == "home" %}<path d="M3.5 10.5 12 3.5l8.5 7"/><path d="M5.5 9v11h5v-6h3v6h5V9"/>
+{%- elif name == "receipt" %}<path d="M6 3h12v18l-2-1.5-2 1.5-2-1.5-2 1.5-2-1.5L6 21z"/><path d="M9 8h6M9 12h6M9 16h3"/>
+{%- elif name == "barcode" %}<path class="fill" d="M3 5h2.5v14H3zM7 5h1.2v14H7zM9.8 5h3v14h-3zM14.4 5h1.2v14h-1.2zM17.4 5h3.6v14h-3.6z"/>
+{%- elif name == "store" %}<path d="M4.5 4h15l2 5h-19z"/><path d="M4.5 9v11h15V9"/><path d="M10 20v-5h4v5"/>
+{%- elif name == "person" %}<circle cx="12" cy="8" r="4"/><path d="M4.5 20.5c.6-3.9 3.6-6.5 7.5-6.5s6.9 2.6 7.5 6.5"/>
+{%- elif name == "back" %}<path d="m14.5 5.5-6.5 6.5 6.5 6.5"/>
+{%- elif name == "search" %}<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/>
+{%- endif -%}
+</svg>
+{%- endmacro %}
+
+
+{# The stock of one product at one store: an icon and words, never color alone. #}
+{% macro stock_line(in_stock, reorder_level) -%}
+{%- set status, words = stock_status(in_stock, reorder_level) -%}
+<span class="stock stock-{{ status }}"><svg class="status-icon" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false">
+{%- if status == "in" %}<circle class="disc" cx="8" cy="8" r="8"/><path class="mark" d="m4.6 8.3 2.2 2.2 4.6-4.8"/>
+{%- elif status == "low" %}<circle class="disc" cx="8" cy="8" r="8"/><path class="mark" d="M8 4.2v4.6"/><circle class="dot" cx="8" cy="11.7" r="1.1"/>
+{%- elif status == "out" %}<circle class="disc" cx="8" cy="8" r="8"/><path class="mark" d="m5.4 5.4 5.2 5.2m0-5.2-5.2 5.2"/>
+{%- else %}<circle class="ring" cx="8" cy="8" r="7"/><path class="mark" d="M5 8h6"/>
+{%- endif -%}
+</svg>{{ words }}</span>
+{%- endmacro %}
+
+
+{# The front of the member card: points, name, number. The big Q is the QuickMart mark.
+   number=False leaves the number out (the Card screen prints it under the barcode). #}
+{% macro card_face(member, number=True) -%}
+<div class="mcard-face">
+  <span class="mcard-mark" aria-hidden="true">Q</span>
+  <p class="mcard-top">
+    <span class="mcard-brand"><span class="brand-q" aria-hidden="true">Q</span>QuickMart</span>
+    <span class="mcard-since">Member since {{ member.joined_at.strftime("%b %Y") }}</span>
+  </p>
+  <p class="mcard-points"><span class="mcard-points-value">{{ member.points|num }}</span>
+    <span class="mcard-points-unit">{{ "point" if member.points == 1 else "points" }}</span></p>
+  <p class="mcard-holder"><span class="mcard-name">{{ member.name }}</span>
+    {%- if number %} <span class="mcard-number">{{ member_number(member.member_id) }}</span>{% endif %}</p>
+</div>
+{%- endmacro %}
+
+
+{# One purchase in a list; opens its receipt. #}
+{% macro receipt_link(r) -%}
+<a class="row-link" href="{{ url_for('member.receipt', sale_id=r.sale_id) }}">
+  <span class="row-main">
+    <span class="row-title">{{ r.sale_time|when }}</span>
+    <span class="row-sub">{{ r.store_name|store_short }}</span>
+  </span>
+  <span class="row-end">
+    <span class="row-title">{{ r.total|money }}</span>
+    <span class="row-sub">+{{ r.points|num }} {{ "point" if r.points == 1 else "points" }}</span>
+  </span>
+</a>
+{%- endmacro %}
+
+
+{# "Show SQL" at the bottom of every screen: each query the screen ran, as MySQL ran it. #}
+{% macro sql_panel(queries) -%}
+<section class="sql-panel" aria-labelledby="sql-panel-title">
+  <h2 id="sql-panel-title" class="visually-hidden">The SQL behind this screen</h2>
+  <details class="sql">
+    <summary>
+      <span class="when-closed">Show SQL</span><span class="when-open">Hide SQL</span>
+      <span class="sql-count">{{ queries|length }} {{ "query" if queries|length == 1 else "queries" }}</span>
+    </summary>
+    {%- for q in queries %}
+    <div class="sql-query">
+      <h3>{{ q.title }}</h3>
+      <p class="sql-rows">{{ q.row_count|num }} row{{ "" if q.row_count == 1 else "s" }}</p>
+      <div class="sql-body">
+        <button type="button" class="copy" data-copy>Copy</button>
+        <pre><code>{{ q.sql }}</code></pre>
+      </div>
+    </div>
+    {%- endfor %}
+  </details>
+</section>
+{%- endmacro %}

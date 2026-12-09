@@ -1,0 +1,19 @@
+{% extends "member/base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<div class="error-screen">
+  <p class="error-status">Error {{ status }}</p>
+  <h1>{{ title }}</h1>
+  <p class="error-message">{{ message }}</p>
+  <p class="error-actions">
+    {%- if status >= 500 %}
+    <a class="btn btn-primary" href="{{ request.full_path.rstrip('?') }}">Try again</a>
+    {%- endif %}
+    {%- if request.endpoint == "member.receipt" and status == 404 %}
+    <a class="btn btn-primary" href="{{ url_for('member.receipts') }}">See your receipts</a>
+    {%- else %}
+    <a class="btn {{ 'btn-quiet' if status >= 500 else 'btn-primary' }}" href="{{ url_for('member.home') }}">Go to Home</a>
+    {%- endif %}
+  </p>
+</div>
+{% endblock %}

@@ -1,0 +1,79 @@
+{% extends "member/base.html" %}
+{% from "member/_ui.html" import icon, card_face, receipt_link, stock_line %}
+{% block title %}Home{% endblock %}
+{% block content %}
+<header class="screen-head">
+  <h1>Hi, {{ g.member.name }}</h1>
+</header>
+
+<section class="mcard" aria-label="Your member card">
+  {{ card_face(g.member) }}
+  <a class="mcard-cta" href="{{ url_for('member.card') }}">{{ icon("barcode") }}Show barcode</a>
+</section>
+
+<section class="block" aria-labelledby="month-title">
+  <h2 id="month-title">{{ this_month.name }} so far</h2>
+  <dl class="figures">
+    <div><dt>Spent</dt><dd>{{ this_month.spent|money }}</dd></div>
+    <div><dt>Visits</dt><dd>{{ this_month.visits|num }}</dd></div>
+    <div><dt>Points</dt><dd>{{ this_month.points|num }}</dd></div>
+  </dl>
+  <p class="block-note">{{ last_month.name }}: {{ last_month.spent|money }} on {{ last_month.visits|num }} {{ "visit" if last_month.visits == 1 else "visits" }}, {{ last_month.points|num }} {{ "point" if last_month.points == 1 else "points" }}.</p>
+</section>
+
+<section class="block" aria-labelledby="usual-title">
+  {%- if favourite %}
+  <h2 id="usual-title">Your usual at {{ favourite.store_name|store_short }}</h2>
+  <p class="block-sub">The stock right now at the store you visit most.</p>
+  <ul class="list">
+    {%- for p in usual.rows %}
+    <li class="list-row">
+      <span class="row-main">
+        <span class="row-title">{{ p.product_name }}</span>
+        <span class="row-sub">{{ stock_line(p.in_stock, p.reorder_level) }}</span>
+      </span>
+      <span class="row-end">
+        <span class="row-title">{{ p.unit_price|money }}</span>
+        <span class="row-sub">Bought {{ p.times_bought|num }} {{ "time" if p.times_bought == 1 else "times" }}</span>
+      </span>
+    </li>
+    {%- endfor %}
+  </ul>
+  {%- else %}
+  <h2 id="usual-title">Your usual</h2>
+  <p class="empty">After your first purchase, the products you buy most show up here, with the stock at your store.</p>
+  {%- endif %}
+</section>
+
+<section class="block" aria-labelledby="picks-title">
+  <h2 id="picks-title">Picked for you</h2>
+  <p class="block-sub">Other shoppers often buy these with things you buy.</p>
+  <ul class="list">
+    {%- for p in picks.rows %}
+    <li class="list-row">
+      <span class="row-main">
+        <span class="row-title">{{ p.product_name }}</span>
+        <span class="row-sub">Goes with your {{ p.bought_with }}</span>
+      </span>
+      <span class="row-end"><span class="row-title">{{ p.unit_price|money }}</span></span>
+    </li>
+    {%- else %}
+    <li class="list-empty">Picks show up here after your first purchase.</li>
+    {%- endfor %}
+  </ul>
+</section>
+
+<section class="block" aria-labelledby="latest-title">
+  <div class="block-head">
+    <h2 id="latest-title">Latest receipt</h2>
+    {%- if latest.rows %}<a href="{{ url_for('member.receipts') }}">All receipts</a>{% endif %}
+  </div>
+  <ul class="list">
+    {%- for r in latest.rows %}
+    <li>{{ receipt_link(r) }}</li>
+    {%- else %}
+    <li class="list-empty">No purchases yet. Show your card at the counter, and your receipts show up here.</li>
+    {%- endfor %}
+  </ul>
+</section>
+{% endblock %}

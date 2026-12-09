@@ -1,0 +1,68 @@
+{% extends "member/base.html" %}
+{% from "member/_ui.html" import icon, stock_line %}
+{% block title %}{% if q %}{{ q }} – Stores{% else %}Stores{% endif %}{% endblock %}
+{% block content %}
+{#- The member's store: the one they visit most (the SQL sorts it first). #}
+{%- set my_store = stores[0].store_id if stores and stores[0].visits else None %}
+<header class="screen-head">
+  <h1>Stores</h1>
+</header>
+
+<section class="block" aria-labelledby="stock-title">
+  <h2 id="stock-title">Check stock</h2>
+  <p class="block-sub">See which store has a product before you go.</p>
+  <form class="search" method="get" action="{{ url_for('member.stores') }}" role="search">
+    <label class="visually-hidden" for="q">Product name</label>
+    <input id="q" type="search" name="q" value="{{ q }}" maxlength="100" autocomplete="off"
+           placeholder="Product name, like egg">
+    <button type="submit" class="btn btn-primary">{{ icon("search") }}Search</button>
+  </form>
+
+  {%- if q %}
+  <div class="results" role="status">
+    {%- if products %}
+    <p class="visually-hidden">{{ products|length }} {{ "product matches" if products|length == 1 else "products match" }} “{{ q }}”.</p>
+    {%- else %}
+    <p class="empty">No product matches “{{ q }}”. Try part of the name, like “rice” or “tea”.</p>
+    {%- endif %}
+  </div>
+  {%- for p in products %}
+  <div class="product-stock">
+    <h3><span>{{ p.name }}</span> <span class="price">{{ p.price|money }}</span></h3>
+    <ul class="list">
+      {%- for s in p.stores %}
+      <li class="list-row">
+        <span class="row-main">
+          <span class="row-title">{{ s.store_name|store_short }}</span>
+          {%- if s.store_id == my_store %}<span class="row-sub">Your store</span>{% endif %}
+        </span>
+        <span class="row-end">{{ stock_line(s.in_stock, s.reorder_level) }}</span>
+      </li>
+      {%- endfor %}
+    </ul>
+  </div>
+  {%- endfor %}
+  {%- if products|length == 6 %}
+  <p class="block-note">Showing the first 6 products that match. Type more of the name to narrow it down.</p>
+  {%- endif %}
+  {%- endif %}
+</section>
+
+<section class="block" aria-labelledby="stores-title">
+  <h2 id="stores-title">Your stores</h2>
+  <p class="block-sub">Every QuickMart, the ones you visit most first.</p>
+  <ul class="list">
+    {%- for s in stores %}
+    <li class="list-row store-row">
+      <span class="row-main">
+        <span class="row-title">{{ s.store_name|store_short }}{% if s.store_id == my_store %} <span class="tag">Your store</span>{% endif %}</span>
+        <span class="row-sub">{{ s.address }}, {{ s.city }}</span>
+        <span class="row-sub">{{ "Open 24 hours" if s.open_24h else "Not open 24 hours" }}</span>
+        <span class="row-sub">{% if s.visits %}Last visit {{ s.last_visit|when(inline=True) }}{% else %}You haven't shopped here yet{% endif %}</span>
+      </span>
+      <span class="row-end"><span class="row-title">{{ s.visits|num }} {{ "visit" if s.visits == 1 else "visits" }}</span></span>
+    </li>
+    {%- endfor %}
+  </ul>
+</section>
+{% endblock %}

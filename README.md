@@ -32,7 +32,7 @@ You should then have 5 stores, 60 products, 3,294 sales and 6,240 sale items. Th
 | `queries/` | `queries.sql`: 8 non-trivial queries (Q1–Q8). We present 3 of them |
 | `docs/` | Project plan, ER diagram and relational schemas, query explanations with sample results |
 | `llm-comparison/` | Stage 2: our queries vs the LLM's improved versions, with agree/disagree reasons |
-| `webapp/` | Stage 2: the Flask webpage (localhost) |
+| `webapp/` | Stage 2: the Flask webpage (localhost): the staff pages and the member app |
 | `slides/` | The proposal and final presentation decks |
 
 ## The 11 tables
@@ -76,6 +76,6 @@ The course requires us to state how AI was used. Claude (Anthropic) helped with:
 - the ER diagram and relational schema drafts
 - the sample data generator
 - the 8 queries
-- the Flask webpage in `webapp/`: the back end (API, checkout transaction), the six pages and their tests
+- the Flask webpage in `webapp/`: the back end (API, checkout transaction), the six staff pages, the member app (`/app`) and their tests
 
 Each of us reviewed and can explain the parts we present. This section is updated as the project goes on.

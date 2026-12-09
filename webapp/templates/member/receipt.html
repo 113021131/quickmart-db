@@ -1,0 +1,43 @@
+{% extends "member/base.html" %}
+{% from "member/_ui.html" import icon %}
+{% block title %}Receipt {{ sale.sale_id }}{% endblock %}
+{% block content %}
+<header class="screen-head">
+  <a class="back" href="{{ url_for('member.receipts') }}">{{ icon("back") }}Receipts</a>
+  <h1>Receipt {{ sale.sale_id }}</h1>
+</header>
+
+<article class="paper" aria-labelledby="paper-store">
+  <header class="paper-head">
+    <p class="paper-store" id="paper-store">{{ sale.store_name }}</p>
+    <p>{{ sale.address }}, {{ sale.city }}</p>
+    <p><time datetime="{{ sale.sale_time.isoformat() }}">{{ sale.sale_time|long_date }}, {{ sale.sale_time.strftime("%H:%M") }}</time></p>
+  </header>
+
+  <table class="paper-items">
+    <caption class="visually-hidden">What you bought</caption>
+    <thead class="visually-hidden">
+      <tr><th scope="col">Product</th><th scope="col">Quantity and price</th><th scope="col">Amount</th></tr>
+    </thead>
+    <tbody>
+      {%- for i in items %}
+      <tr>
+        <th scope="row">{{ i.product_name }}</th>
+        <td class="qty">{{ i.quantity|num }} × {{ i.unit_price|money }}</td>
+        <td class="amount">{{ i.amount|money }}</td>
+      </tr>
+      {%- endfor %}
+    </tbody>
+    <tfoot>
+      <tr><th scope="row" colspan="2">Total, {{ units|num }} {{ "item" if units == 1 else "items" }}</th><td class="amount">{{ total|money }}</td></tr>
+    </tfoot>
+  </table>
+
+  <dl class="paper-facts">
+    <div><dt>Paid with</dt><dd>{{ sale.payment_method }}</dd></div>
+    <div><dt>Points earned</dt><dd>+{{ points|num }}</dd></div>
+    <div><dt>Cashier</dt><dd>{{ sale.cashier }}</dd></div>
+    <div><dt>Member card</dt><dd>{{ member_number(g.member.member_id) }}</dd></div>
+  </dl>
+</article>
+{% endblock %}

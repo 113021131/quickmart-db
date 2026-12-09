@@ -81,12 +81,18 @@
       </select>
     </label>
     {% if not employees %}<p class="notice notice-critical">This store has no employees, so it can't make a sale.</p>{% endif %}
+    <div class="field">
+      <label class="field-label" for="member-card">Member card</label>
+      <input id="member-card" type="text" autocomplete="off" spellcheck="false"
+             aria-describedby="member-card-note" data-member-card>
+      <p class="field-note" id="member-card-note" data-member-card-note>Scan the barcode in the member app, or type the number under it.</p>
+    </div>
     <label class="field">
       <span class="field-label">Member</span>
       <select name="member_id">
         <option value="">Walk-in customer (no member)</option>
         {%- for m in members %}
-        <option value="{{ m.member_id }}" data-name="{{ m.name }}">{{ m.name }} · {{ m.phone }}</option>
+        <option value="{{ m.member_id }}" data-name="{{ m.name }}" data-card="{{ member_number(m.member_id) }}">{{ m.name }} · {{ m.phone }}</option>
         {%- endfor %}
       </select>
     </label>

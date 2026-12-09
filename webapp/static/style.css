@@ -93,9 +93,11 @@ main.wrap { padding-top: 24px; padding-bottom: 32px; }
 .filters .field { margin: 0; }
 .field-label { font-size: 12.5px; font-weight: 600; color: var(--ink-2); padding: 0; }
 .field-narrow input { width: 110px; }
+.field-note { margin: 2px 0 0; color: var(--ink-2); font-size: 13px; }
+.field-note.is-error { color: var(--critical-text); font-weight: 600; }
 
 input, select, button { font: inherit; color: inherit; }
-select, input[type="date"], input[type="number"], input[type="search"] {
+select, input[type="date"], input[type="number"], input[type="search"], input[type="text"] {
   height: 38px; padding: 0 10px; border: 1px solid var(--input-border); border-radius: 8px; background: var(--surface);
 }
 select { padding-right: 28px; max-width: 100%; }
@@ -250,7 +252,7 @@ details.table-view .table-wrap { margin-top: 8px; max-height: 360px; overflow-y:
 .pos-products { margin-bottom: 0; }
 .pos-sale { position: sticky; top: 16px; margin-bottom: 0; }
 .pos-sale h2 { font-size: 17.5px; margin: 0 0 14px; }
-.pos-sale select { width: 100%; }
+.pos-sale select, .pos-sale input[type="text"] { width: 100%; }
 .search input { width: 260px; max-width: 100%; }
 
 .pos-table .pname { display: block; font-weight: 500; }
