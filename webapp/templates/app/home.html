@@ -39,9 +39,12 @@
 
 {#- The banners: what QuickMart is, membership, and the pair bought together most (Q4). #}
 {%- set top = bundles[0] if bundles else None %}
+{#- A banner with a photo (fetch_photos.py) shows it behind its words; without one, drawings. #}
+{%- set store_photo, member_photo = photo_url("banner-store"), photo_url("banner-member") %}
 <section class="hero" aria-roledescription="carousel" aria-label="QuickMart offers" data-scroller>
   <div class="hero-track" data-scroller-track>
-    <article class="banner tone-qm" role="group" aria-roledescription="slide" aria-label="1 of {{ 3 if top else 2 }}">
+    <article class="banner tone-qm{% if store_photo %} banner-photo{% endif %}" role="group" aria-roledescription="slide" aria-label="1 of {{ 3 if top else 2 }}">
+      {%- if store_photo %}<img class="banner-bg" src="{{ store_photo }}" alt="" width="1280" height="720" fetchpriority="high">{% endif %}
       <div class="banner-text">
         {%- if g.customer %}
         <h1>Hi, {{ g.customer.name }}</h1>
@@ -52,10 +55,12 @@
         {%- endif %}
         <a class="banner-cta" href="{{ url_for('customer.shop') }}">Start shopping{{ icon("next") }}</a>
       </div>
+      {%- if not store_photo %}
       <div class="banner-art">{{ product_art(2, "Latte (M)") }}{{ product_art(5, "Rice Ball Tuna") }}{{ product_art(1, "Green Tea 600ml") }}</div>
+      {%- endif %}
     </article>
 
-    <article class="banner tone-gold{% if card %} banner-card{% endif %}" role="group" aria-roledescription="slide" aria-label="2 of {{ 3 if top else 2 }}">
+    <article class="banner tone-gold{% if card %} banner-card{% elif member_photo %} banner-photo{% endif %}" role="group" aria-roledescription="slide" aria-label="2 of {{ 3 if top else 2 }}">
       {%- if card %}
       <div class="banner-text">
         <h2>Your member card</h2>
@@ -64,12 +69,15 @@
       </div>
       <div class="mcard">{{ card_face(card) }}</div>
       {%- else %}
+      {%- if member_photo %}<img class="banner-bg" src="{{ member_photo }}" alt="" width="1280" height="720" loading="lazy">{% endif %}
       <div class="banner-text">
         <h2>Members pay 10% less</h2>
         <p>Free delivery every time, and 1 point for every NT$50 you spend.</p>
         <a class="banner-cta" href="{{ url_for('member.membership') }}">{{ "Join for free" if g.customer else "See membership" }}{{ icon("next") }}</a>
       </div>
+      {%- if not member_photo %}
       <div class="banner-art banner-art-card" aria-hidden="true"><span class="mini-card">{{ logo_mark() }}<span>Member</span><span class="mini-card-off">−10%</span></span></div>
+      {%- endif %}
       {%- endif %}
     </article>
 

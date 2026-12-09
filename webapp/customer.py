@@ -20,6 +20,7 @@ Log in      /app/sign-in, Sign up /app/sign-up
 Every screen ends with "Show SQL": the queries it ran (customer_queries.py), and after an
 action, the transaction that did it (customer_actions.py).
 """
+import json
 import re
 import secrets
 import threading
@@ -27,6 +28,7 @@ from collections import OrderedDict
 from datetime import timedelta
 from decimal import Decimal
 from functools import wraps
+from pathlib import Path
 from urllib.parse import urlsplit
 
 from flask import (Blueprint, abort, flash, g, jsonify, redirect, render_template, request,
@@ -706,6 +708,60 @@ def size_tag(product_name):
     if count:
         return f"{count} pack"
     return f"{amount} {unit.lower() if unit.lower() != 'l' else 'L'}"
+
+
+# ---------------------------------------------------------------- photos (fetch_photos.py)
+
+HERE = Path(__file__).resolve().parent
+PHOTO_DIR = HERE / "static" / "img" / "photos"
+_photos = {"mtime": None, "by_key": {}, "by_name": {}}
+
+
+def photo_credits():
+    """The photos fetch_photos.py saved, by key ('product-30', 'category-5', 'banner-store'),
+    from static/img/photos/credits.json. Read again when the file changes, so new photos
+    show up without restarting the app. No file: no photos, and every picture is drawn."""
+    path = PHOTO_DIR / "credits.json"
+    try:
+        mtime = path.stat().st_mtime
+    except FileNotFoundError:
+        return {}
+    if mtime != _photos["mtime"]:
+        by_key = json.loads(path.read_text(encoding="utf-8"))
+        by_name = {c["name"]: key for key, c in by_key.items() if c["kind"] == "product"}
+        _photos.update(mtime=mtime, by_key=by_key, by_name=by_name)
+    return _photos["by_key"]
+
+
+@bp.app_template_global()
+def photo_url(key):
+    """The address of a saved photo, or None when it has none (then it is drawn)."""
+    found = photo_credits().get(key)
+    if not found or not (PHOTO_DIR / found["file"]).exists():
+        return None
+    return url_for("static", filename=f"img/photos/{found['file']}", v=found["saved"])
+
+
+@bp.app_template_global()
+def product_photo(category_id, name=None):
+    """The photo of a product (by its name), or of a category when there is no name."""
+    photo_credits()
+    return photo_url(_photos["by_name"].get(name) if name else f"category-{category_id}")
+
+
+@bp.get("/photos")
+def photos():
+    """Every photo the app can show, with what fetch_photos.py searched for: to check them,
+    and to credit the photographers."""
+    credits = photo_credits()
+    wanted = json.loads((HERE / "photo_search.json").read_text(encoding="utf-8"))
+    groups = [(title, [dict(entry, key=f"{prefix}-{entry.get('id', entry.get('key'))}") for entry in wanted[part]])
+              for title, part, prefix in [("Banners", "banners", "banner"), ("Categories", "categories", "category"),
+                                          ("Products", "products", "product")]]
+    for _, entries in groups:
+        for entry in entries:
+            entry["photo"], entry["credit"] = photo_url(entry["key"]), credits.get(entry["key"])
+    return render_template("app/photos.html", groups=groups, queries=screen_queries())
 
 
 @bp.app_template_filter("store_short")

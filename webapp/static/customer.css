@@ -402,6 +402,10 @@ select { padding-right: 36px; -webkit-appearance: none; appearance: none; cursor
 .art .l { fill: #fff; }
 .art .d { fill: var(--tone-ink); }
 
+/* A photo instead of the drawing (fetch_photos.py): it fills the same box. */
+.art-photo { display: block; overflow: hidden; }
+.art-photo img { display: block; width: 100%; height: 100%; object-fit: cover; transition: transform 300ms var(--ease-out); }
+
 .products { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 12px 0 0; padding: 0; list-style: none; }
 .products > .empty { grid-column: 1 / -1; margin: 0; }
 .product {
@@ -455,6 +459,7 @@ select { padding-right: 36px; -webkit-appearance: none; appearance: none; cursor
   .product:hover { border-color: var(--line-strong); }
   .product-link:hover .product-name { text-decoration: underline; }
   .product:hover .art svg, .category:hover .art svg, .pair-link:hover .art svg { transform: translateY(-2px); }
+  .product:hover .art-photo img, .category:hover .art-photo img, .pair-link:hover .art-photo img { transform: scale(1.04); }
 }
 
 /* the product's own page */
@@ -587,6 +592,16 @@ select { padding-right: 36px; -webkit-appearance: none; appearance: none; cursor
   background: var(--deep); color: #fff;
 }
 .banner-text { position: relative; z-index: 1; max-width: 64%; }
+
+/* A banner with a photo: the photo on the right, fading into the banner's color under the words. */
+.banner { --scrim: var(--deep); }
+.banner.tone-gold { --scrim: var(--marigold); }
+.banner-bg { position: absolute; top: 0; right: 0; width: 72%; height: 100%; object-fit: cover; }
+.banner-photo::after {
+  content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none;
+  background: linear-gradient(90deg, var(--scrim) 34%, color-mix(in oklab, var(--scrim) 82%, transparent) 54%, transparent 88%);
+}
+.banner-photo .banner-text { text-shadow: 0 1px 14px color-mix(in oklab, var(--scrim) 80%, transparent); }
 .banner h1, .banner h2 { margin: 0; font-size: 21px; font-weight: 800; line-height: 1.2; letter-spacing: -0.01em; text-wrap: balance; overflow-wrap: anywhere; }
 .banner p { margin-top: 6px; font-size: 14px; }
 .banner-cta {
@@ -731,6 +746,18 @@ select { padding-right: 36px; -webkit-appearance: none; appearance: none; cursor
 @media (max-width: 350px) {  /* the smallest phones: the white panel goes edge to edge */
   .mcard-scan { margin: 0; border-radius: 0; }
 }
+
+/* ---------------------------------------------------------------- photos page (/app/photos) */
+
+.photo-howto { margin: 0 0 8px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--ink-2); font-size: 14px; }
+.photo-howto code, .photo-meta code { font-size: 13px; color: var(--ink); overflow-wrap: anywhere; }
+.photo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; margin: 12px 0 0; padding: 0; list-style: none; }
+.photo-grid-wide { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+.photo-item { min-width: 0; padding: 8px 8px 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+.photo-item img, .photo-none { display: grid; place-items: center; width: 100%; height: auto; aspect-ratio: 1; object-fit: cover; border-radius: 10px; background: var(--shell); color: var(--ink-2); font-size: 13px; }
+.photo-grid-wide .photo-item img, .photo-grid-wide .photo-none { aspect-ratio: 16 / 9; }
+.photo-name { margin-top: 8px; font-weight: 700; overflow-wrap: anywhere; }
+.photo-meta { margin-top: 2px; color: var(--ink-2); font-size: 13px; overflow-wrap: anywhere; }
 
 /* ---------------------------------------------------------------- membership */
 

@@ -1,0 +1,35 @@
+{% extends "app/base.html" %}
+{% block title %}Photos{% endblock %}
+{% block content %}
+<header class="screen-head">
+  <h1>Photos</h1>
+  <p class="screen-sub">The photos in this app come from <a href="https://pixabay.com/">Pixabay</a> and are free to use. Each one is listed below with the words it was found by and the person who took it.</p>
+</header>
+
+<p class="photo-howto">To swap a photo, change its search words (or set <code>"pick": 1</code> for the next result) in <code>webapp/photo_search.json</code>, then run <code>python fetch_photos.py</code> with its key, for example <code>python fetch_photos.py product-30</code>. Anything without a photo keeps its drawing.</p>
+
+{%- for title, entries in groups %}
+<section class="block" aria-labelledby="photos-{{ loop.index }}">
+  <div class="block-head">
+    <h2 id="photos-{{ loop.index }}">{{ title }}</h2>
+    <p>{{ entries|selectattr("photo")|list|length }} of {{ entries|length }} have a photo</p>
+  </div>
+  <ul class="photo-grid{% if title == 'Banners' %} photo-grid-wide{% endif %}">
+    {%- for e in entries %}
+    <li class="photo-item">
+      {%- if e.photo %}
+      <img src="{{ e.photo }}" alt="" width="320" height="320" loading="lazy" decoding="async">
+      {%- else %}
+      <span class="photo-none">No photo yet</span>
+      {%- endif %}
+      <p class="photo-name">{{ e.name }}</p>
+      <p class="photo-meta"><code>{{ e.key }}</code> “{{ e.search }}”{% if e.pick %}, result {{ e.pick + 1 }}{% endif %}</p>
+      {%- if e.credit %}
+      <p class="photo-meta">By <a href="{{ e.credit.page }}">{{ e.credit.photographer }}</a></p>
+      {%- endif %}
+    </li>
+    {%- endfor %}
+  </ul>
+</section>
+{%- endfor %}
+{% endblock %}

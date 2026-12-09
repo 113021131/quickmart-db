@@ -84,13 +84,19 @@
 {%- endmacro %}
 
 
-{# The picture on a product: a drawing of it (or, without a name, of its category) on the
-   category's tint. The product's name is always next to it, so screen readers skip it. #}
+{# The picture on a product (or, without a name, on a category): its photo when
+   fetch_photos.py saved one, else a drawing of it on the category's tint. The name is
+   always next to it, so screen readers skip it. #}
 {% macro product_art(category_id, name=None) -%}
+{%- set photo = product_photo(category_id, name) -%}
+{%- if photo -%}
+<span class="art art-photo art-{{ category_id }} tone-{{ category_id }}" aria-hidden="true"><img src="{{ photo }}" alt="" width="320" height="320" loading="lazy" decoding="async"></span>
+{%- else -%}
 {%- set by_category = {1: "bottle", 2: "hot", 3: "bag", 4: "noodles", 5: "bento", 6: "croissant", 7: "carton", 8: "pack"} -%}
 <span class="art art-{{ category_id }} tone-{{ category_id }}" aria-hidden="true"><svg viewBox="0 0 48 48" width="48" height="48" focusable="false">
 {{- drawing(art_kind(name) or by_category.get(category_id)) -}}
 </svg></span>
+{%- endif -%}
 {%- endmacro %}
 
 
