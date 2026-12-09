@@ -240,7 +240,7 @@ def test_choosing_a_store_changes_the_stock_shown(client, conn):
     assert "Your store: Asia University" in text(html)               # a guest starts at the first store
     assert choose_store(client, 4).headers["Location"] == "/app/"
     html = page(client, "/app/shop/1")
-    assert "Your store: Taichung Station" not in text(html)          # the product page names it in the stock line
+    assert "Your store: Taichung Station" in text(html)              # the header names it on every screen
     expected = stock(conn, 4, 1)
     assert re.search(rf"Taichung Station: .*?{expected} in stock", text(html))
     assert post(client, "/app/stores", {"store_id": 99}).status_code == 400

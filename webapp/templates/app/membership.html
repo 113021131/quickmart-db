@@ -1,10 +1,13 @@
 {% extends "app/base.html" %}
-{% from "app/_ui.html" import icon, card_face %}
+{% from "app/_ui.html" import icon, card_face, logo_mark %}
 {% block title %}Membership{% endblock %}
 {% block content %}
-<header class="screen-head">
-  <h1>QuickMart membership</h1>
-  <p class="screen-sub">Free to join. It works in the app and at the counter of every QuickMart.</p>
+<header class="member-hero">
+  <div class="member-hero-text">
+    <h1>QuickMart membership</h1>
+    <p>Free to join. It works in the app and at the counter of every QuickMart.</p>
+  </div>
+  <div class="member-hero-art" aria-hidden="true"><span class="mini-card">{{ logo_mark() }}<span>Member</span><span class="mini-card-off">−10%</span></span></div>
 </header>
 
 <div class="membership">

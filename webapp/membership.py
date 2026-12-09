@@ -27,11 +27,12 @@ from flask import Blueprint, abort, flash, g, redirect, render_template, request
 import customer_actions as actions
 import member_queries as mq
 from barcode import code128, member_number
-from customer import keep_sql, load_customer, login_required, screen_queries
+from customer import keep_sql, load_customer, load_header, login_required, screen_queries
 from db import app_now, app_today, get_db
 
 bp = Blueprint("member", __name__, url_prefix="/app")
 bp.before_request(load_customer)
+bp.before_request(load_header)
 bp.add_app_template_global(member_number)  # the staff checkout uses it too
 
 

@@ -1,28 +1,39 @@
 {% extends "app/base.html" %}
-{% from "app/_ui.html" import icon, product_card, store_chip %}
+{% from "app/_ui.html" import icon, product_art, product_card %}
 {% block title %}{% if q %}{{ q }} – {% endif %}{{ category.category_name if category else "Shop" }}{% endblock %}
 {% block content %}
-<header class="screen-head">
-  <h1>{{ category.category_name if category else "Shop" }}</h1>
-  {{ store_chip(store) }}
+{#- The search box is the one in the header (base.html): it shows what you searched for here. #}
+<nav class="crumbs" aria-label="Where you are">
+  <ol>
+    <li><a href="{{ url_for('customer.home') }}">Home</a></li>
+    {%- if category or q %}
+    <li><a href="{{ url_for('customer.shop') }}">Shop</a></li>
+    {%- endif %}
+    <li><span aria-current="page">{{ category.category_name if category else ("Search" if q else "Shop") }}</span></li>
+  </ol>
+</nav>
+
+<header class="shop-head tone-{{ category.category_id if category else 'qm' }}">
+  <div class="shop-head-text">
+    <h1>{% if q %}“{{ q }}”{% if category %} in {{ category.category_name }}{% endif %}{% else %}{{ category.category_name if category else "All products" }}{% endif %}</h1>
+    <p>Prices for {{ store.store_name|store_short }}, with what it has on the shelf now.</p>
+  </div>
+  <div class="shop-head-art" aria-hidden="true">
+    {%- if category %}{{ product_art(category.category_id) }}
+    {%- else %}{{ product_art(1, "Oolong Tea 600ml") }}{{ product_art(5, "Rice Ball Tuna") }}{{ product_art(6, "Croissant") }}{% endif %}
+  </div>
 </header>
 
 <div class="shop">
   <aside class="shop-side">
-    <form class="shop-search" method="get" action="{{ url_for('customer.shop') }}" role="search">
-      <label class="visually-hidden" for="q">Search products</label>
-      <input id="q" type="search" name="q" value="{{ q }}" maxlength="100" autocomplete="off" placeholder="Search products, like rice">
-      {%- for key in ("category", "price", "in_stock", "sort") if request.args.get(key) %}
-      <input type="hidden" name="{{ key }}" value="{{ request.args.get(key) }}">
-      {%- endfor %}
-      <button type="submit" class="btn btn-primary btn-icon">{{ icon("search") }}<span class="visually-hidden">Search</span></button>
-    </form>
-
     <nav class="category-nav" aria-label="Categories">
+      <h2 class="side-title">Categories</h2>
       <ul>
-        <li><a href="{{ shop_url(category=None) }}"{% if not category %} aria-current="page"{% endif %}>All products</a></li>
+        <li><a href="{{ shop_url(category=None) }}"{% if not category %} aria-current="page"{% endif %}>
+          <span class="chip-art" aria-hidden="true">{{ icon("grid") }}</span>All products</a></li>
         {%- for c in categories %}
-        <li><a href="{{ shop_url(category=c.category_id) }}"{% if category and c.category_id == category.category_id %} aria-current="page"{% endif %}>{{ c.category_name }}</a></li>
+        <li><a href="{{ shop_url(category=c.category_id) }}"{% if category and c.category_id == category.category_id %} aria-current="page"{% endif %}>
+          {{- product_art(c.category_id) }}{{ c.category_name }}</a></li>
         {%- endfor %}
       </ul>
     </nav>
@@ -74,7 +85,10 @@
       {%- endfor %}
     </ul>
     {%- else %}
-    <p class="empty">Nothing matches{% if q %} “{{ q }}”{% endif %} with these filters. Try part of a name, like “tea”, or <a href="{{ url_for('customer.shop') }}">see every product</a>.</p>
+    <div class="empty-state">
+      {{ icon("search") }}
+      <p>Nothing matches{% if q %} “{{ q }}”{% endif %} with these filters. Try part of a name, like “tea”, or <a href="{{ url_for('customer.shop') }}">see every product</a>.</p>
+    </div>
     {%- endif %}
   </section>
 </div>

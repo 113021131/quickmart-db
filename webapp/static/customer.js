@@ -7,6 +7,8 @@
    - Log in: Show/Hide password, and "Fill in" for the demo accounts.
    - Shop: the "In stock" box filters at once; on a computer the filters start open.
    - Chat: Send without reloading (Enter sends on a computer, Shift+Enter is a new line).
+   - Home: arrows and dots for the rows that scroll sideways (banners, shelves).
+   - The Categories menu closes on Escape or a click outside it.
 
    A form sent by this script has the header X-Requested-With: fetch, and the server
    answers with JSON instead of a page: {ok: true, ...} or {ok: false, error: "..."}. */
@@ -288,4 +290,85 @@
   const filters = document.querySelector("details.filters");
   const wide = window.matchMedia("(min-width: 900px)");
   if (filters && wide.matches) filters.open = true;
+
+  // On a phone the categories are a row that scrolls sideways: start it at the one you're in.
+  const chosen = document.querySelector(".category-nav li [aria-current]");
+  if (chosen) {
+    const row = chosen.closest("ul");
+    if (row.scrollWidth > row.clientWidth) row.scrollLeft = chosen.parentElement.offsetLeft - 16;
+  }
+
+  // ---------------------------------------------------------------- the Categories menu
+
+  // It closes when you click outside it or press Escape (focus goes back to its button).
+  for (const menu of document.querySelectorAll("details[data-menu]")) {
+    document.addEventListener("click", (event) => {
+      if (menu.open && !menu.contains(event.target)) menu.open = false;
+    });
+    menu.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && menu.open) {
+        menu.open = false;
+        menu.querySelector("summary").focus();
+      }
+    });
+  }
+
+  // ---------------------------------------------------------------- rows that scroll sideways
+
+  // Home's banners and shelves scroll by swipe, trackpad or keyboard on their own. This adds
+  // the arrows (shown with a mouse, only when there is more that way) and the banners' dots.
+  const calm = window.matchMedia("(prefers-reduced-motion: reduce)");
+  for (const root of document.querySelectorAll("[data-scroller]")) {
+    const track = root.querySelector("[data-scroller-track]");
+    if (!track) continue;
+    const prev = root.querySelector('[data-scroll="-1"]');
+    const next = root.querySelector('[data-scroll="1"]');
+    const dots = root.querySelector("[data-dots]");
+    const slides = dots ? [...track.children] : [];
+    const poster = track.querySelector(".shelf-poster");
+    const step = () => (track.clientWidth - (poster && getComputedStyle(poster).position === "sticky" ? poster.offsetWidth : 0)) * 0.85;
+    const go = (left) => track.scrollBy({ left, behavior: calm.matches ? "auto" : "smooth" });
+
+    const buttons = slides.map((slide, i) => {
+      const dot = document.createElement("button");
+      dot.type = "button";
+      dot.setAttribute("aria-label", `Show offer ${i + 1} of ${slides.length}`);
+      dot.addEventListener("click", () => track.scrollTo({
+        left: slide.offsetLeft - slides[0].offsetLeft,
+        behavior: calm.matches ? "auto" : "smooth",
+      }));
+      dots.append(dot);
+      return dot;
+    });
+
+    let queued = false;
+    const update = () => {
+      queued = false;
+      const end = track.scrollWidth - track.clientWidth;
+      if (prev) prev.hidden = track.scrollLeft <= 4;
+      if (next) next.hidden = track.scrollLeft >= end - 4;
+      if (dots) {
+        dots.hidden = end <= 4;
+        // The current slide: the one whose left edge is nearest the row's left edge.
+        const left = track.scrollLeft + slides[0].offsetLeft;
+        let current = 0;
+        slides.forEach((slide, i) => {
+          if (Math.abs(slide.offsetLeft - left) < Math.abs(slides[current].offsetLeft - left)) current = i;
+        });
+        if (track.scrollLeft >= end - 4) current = slides.length - 1;
+        buttons.forEach((dot, i) => dot.setAttribute("aria-current", String(i === current)));
+      }
+    };
+    const queue = () => {
+      if (!queued) {
+        queued = true;
+        requestAnimationFrame(update);
+      }
+    };
+    track.addEventListener("scroll", queue, { passive: true });
+    window.addEventListener("resize", queue);
+    if (prev) prev.addEventListener("click", () => go(-step()));
+    if (next) next.addEventListener("click", () => go(step()));
+    update();
+  }
 })();

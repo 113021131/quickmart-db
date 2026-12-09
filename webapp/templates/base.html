@@ -1,3 +1,4 @@
+{%- from "app/_ui.html" import logo_mark -%}
 <!doctype html>
 <html lang="en">
 <head>
@@ -15,8 +16,8 @@
   <header class="site-header">
     <div class="wrap header-row">
       <a class="brand" href="{{ url_for('pages.dashboard') }}">
-        <span class="brand-mark" aria-hidden="true">Q</span>
-        <span class="brand-name">QuickMart</span>
+        {{ logo_mark() }}
+        <span class="brand-name">Quick<span>Mart</span></span>
         <span class="brand-sub">Sales &amp; stock</span>
       </a>
       <p class="today" title="Set by APP_TODAY in webapp/.env">Today <strong>{{ today_label }}</strong></p>
