@@ -27,7 +27,7 @@ from flask import Blueprint, abort, flash, g, redirect, render_template, request
 import customer_actions as actions
 import member_queries as mq
 from barcode import code128, member_number
-from customer import keep_sql, load_customer, load_header, login_required, screen_queries
+from customer import load_customer, load_header, login_required
 from db import app_now, app_today, get_db
 
 bp = Blueprint("member", __name__, url_prefix="/app")
@@ -60,17 +60,15 @@ def membership():
             return redirect(url_for("customer.sign_in", next=url_for("member.membership")))
         phone = request.form.get("phone", "")
         try:
-            joined = actions.join_membership(conn, g.customer["customer_id"], phone, app_now())
+            actions.join_membership(conn, g.customer["customer_id"], phone, app_now())
         except actions.ActionError as e:
             error = e
         else:
-            keep_sql("Joining: a new member card for your account", joined["sql"])
             flash("Welcome! You're a QuickMart member now. Member prices are on, and here's your card.")
             return redirect(url_for("member.card"))
     card = mq.member_card(conn, g.customer["member_id"]) if g.customer and g.customer["member_id"] else None
     return render_template("app/membership.html", phone=phone, error=error,
-                           card=card["rows"][0] if card else None,
-                           queries=screen_queries(card)), (error.status if error else 200)
+                           card=card["rows"][0] if card else None), (error.status if error else 200)
 
 
 @bp.get("/card")
@@ -82,8 +80,7 @@ def card():
     recent = mq.receipts(conn, member_id, limit=5)
     number = member_number(member_id)
     return render_template("app/card.html", number=number, barcode=code128(number),
-                           this_month=this_month, last_month=last_month, recent=recent,
-                           queries=screen_queries(g.card, month_query, recent))
+                           this_month=this_month, last_month=last_month, recent=recent)
 
 
 @bp.get("/receipts")
@@ -96,8 +93,7 @@ def receipts():
         by_month.append({"month": date(year, month, 1), "rows": rows,
                          "spent": sum((r["total"] for r in rows), Decimal(0)),
                          "points": sum(int(r["points"]) for r in rows)})
-    return render_template("app/receipts.html", by_month=by_month, count=len(report["rows"]),
-                           queries=screen_queries(g.card, report))
+    return render_template("app/receipts.html", by_month=by_month, count=len(report["rows"]))
 
 
 @bp.get("/receipts/<int:sale_id>")
@@ -110,8 +106,7 @@ def receipt(sale_id):
     total = sum((r["amount"] for r in items["rows"]), Decimal(0))
     return render_template("app/receipt.html", sale=head["rows"][0], items=items["rows"],
                            units=sum(int(r["quantity"]) for r in items["rows"]),
-                           total=total, points=mq.points_for(total),
-                           queries=screen_queries(g.card, head, items))
+                           total=total, points=mq.points_for(total))
 
 
 @bp.get("/insights")
@@ -127,8 +122,7 @@ def insights():
              for band, (name, hours) in TIME_BANDS.items()]
     period = f"1–{today.day} {today:%B}" if today.day > 1 else f"1 {today:%B}"  # 1–30 November
     return render_template("app/insights.html", period=period, this_month=this_month,
-                           last_month=last_month, spending=spending["rows"], bands=bands,
-                           queries=screen_queries(g.card, month_query, spending, times))
+                           last_month=last_month, spending=spending["rows"], bands=bands)
 
 
 # ---------------------------------------------------------------- helpers

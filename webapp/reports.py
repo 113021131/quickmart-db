@@ -6,7 +6,7 @@ With the default parameters each one returns exactly the same rows as queries.sq
 (tests/test_reports.py checks this).
 
 Every function returns the result of db.run_query() plus the query number, a title and
-the parameters used, so the page can show a "Show SQL" button.
+the parameters used. The JSON API returns all of it, SQL included.
 """
 from datetime import timedelta
 

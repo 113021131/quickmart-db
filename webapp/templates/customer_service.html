@@ -1,5 +1,4 @@
 {% extends "base.html" %}
-{% from "_macros.html" import sql_box %}
 {% from "_staff_ui.html" import action_result, clock with context %}
 {% block title %}{% if customer %}{{ customer.name }} – {% endif %}Customer service{% endblock %}
 {% block content %}
@@ -8,7 +7,7 @@
   <p class="lede">Messages from the customer app. Reply as a member of staff: the customer sees it in the app within a few seconds. New messages appear here by themselves.</p>
 </div>
 
-{{ action_result(done_sql) }}
+{{ action_result() }}
 
 <div class="service">
   <section class="card inbox" aria-labelledby="inbox-title">
@@ -77,19 +76,4 @@
     {%- endif %}
   </section>
 </div>
-
-<section class="card">
-  <div class="card-head">
-    <h2>The SQL behind this page</h2>
-    <p class="sub">The inbox{% if customer %}, the customer, their open orders, marking their messages as read, and the conversation{% endif %}.</p>
-  </div>
-  {{ sql_box(inbox, "SQL for the inbox") }}
-  {%- if customer %}
-  {{ sql_box(customer_head, "SQL for the customer") }}
-  {{ sql_box(orders, "SQL for their open orders") }}
-  {%- if marked %}{{ sql_box(marked, "SQL that marks the messages read") }}{% endif %}
-  {{ sql_box(thread, "SQL for the conversation") }}
-  {%- endif %}
-  {{ sql_box(staff, "SQL for the staff list") }}
-</section>
 {% endblock %}

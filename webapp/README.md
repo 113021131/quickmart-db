@@ -1,6 +1,8 @@
 # Webpage (Stage 2, optional, extra points)
 
-A Flask + MySQL webpage that runs on localhost: the six staff pages from the [project plan](../docs/project-plan.md), each with a **Show SQL** button, the JSON API behind them, and the **customer app** at `/app`: QuickMart's shop for customers, on a phone or a laptop (see [Customer app](#customer-app)). Two more staff pages, **Online orders** and **Customer service**, are the store's side of the app.
+A Flask + MySQL webpage that runs on localhost: the six staff pages from the [project plan](../docs/project-plan.md), the JSON API behind them, and the **customer app** at `/app`: QuickMart's shop for customers, on a phone or a laptop (see [Customer app](#customer-app)). Two more staff pages, **Online orders** and **Customer service**, are the store's side of the app.
+
+The pages don't show their SQL. Every query and transaction they run is in [docs/webapp-sql.md](../docs/webapp-sql.md), screen by screen, ready to paste into MySQL Workbench. After changing a query, run `python sql_doc.py` in this folder to write it again.
 
 The plan says to build on the 11/24 tutorial template. That template isn't in the repo yet, so these pages are plain Flask templates: the HTML is in `templates/`, the look in `static/style.css`. If the template is uploaded later, the pages can be moved onto it.
 
@@ -13,16 +15,17 @@ The plan says to build on the 11/24 tutorial template. That template isn't in th
 | `membership.py` | Joining as a member, and the member's screens: card, receipts, *Your shopping* |
 | `customer_queries.py` | The customer app's SELECTs: products and stock, the cart, orders, messages, and the staff's order board and inbox |
 | `customer_actions.py` | The customer app's transactions: sign up, join, place, cancel, mark ready and hand over an order, send a message. Each one returns the SQL it ran |
+| `sql_doc.py` | Opens every screen on the `quickmart_test` database, presses every button, and writes the SQL MySQL ran to `docs/webapp-sql.md` |
 | `member_queries.py` | One member's card, points, receipts, stores and shopping habits |
 | `barcode.py` | Draws the member card's Code 128 barcode as an SVG |
-| `templates/` | The HTML of each page. `base.html` is the layout around every staff page; `_macros.html` has the tables, filters and the Show SQL box. `app/` holds the customer app's screens; `online_orders.html` and `customer_service.html` are the staff pages that go with it |
-| `static/` | `style.css`; `app.js` (Show SQL copy button, chart tooltips); `checkout.js` (the cart and the sale); `customer.css` (the customer app's look, phone and laptop); `customer.js` (adding to the cart and sending a message without reloading); `live.js` (pages that update themselves); `fonts/` (M PLUS Rounded 1c, under the SIL Open Font License in `OFL.txt`) |
+| `templates/` | The HTML of each page. `base.html` is the layout around every staff page; `_macros.html` has the tables, filters and the restock flags. `app/` holds the customer app's screens; `online_orders.html` and `customer_service.html` are the staff pages that go with it |
+| `static/` | `style.css`; `app.js` (filters, chart tooltips); `checkout.js` (the cart and the sale); `customer.css` (the customer app's look, phone and laptop); `customer.js` (adding to the cart and sending a message without reloading); `live.js` (pages that update themselves); `fonts/` (M PLUS Rounded 1c, under the SIL Open Font License in `OFL.txt`) |
 | `charts.py` | The geometry of the dashboard's revenue-by-hour chart (an SVG drawn by the template) |
 | `reports.py` | The SQL: Q1–Q8 from `queries/queries.sql` with their dates and store turned into parameters, plus the dashboard queries |
 | `checkout.py` | The checkout transaction: saves the sale and lowers the stock together, or does nothing |
 | `params.py` | Reads and checks the URL parameters (dates, store, limits) |
-| `db.py` | Reads `.env`, opens the MySQL connection, runs a query and keeps its SQL for the **Show SQL** button |
-| `tests/` | 282 tests of the pages, the API, the checkout and the customer app. They use a separate `quickmart_test` database, so your own data is never touched |
+| `db.py` | Reads `.env`, opens the MySQL connection, runs a query and keeps the SQL it ran (for the API and the SQL doc) |
+| `tests/` | 276 tests of the pages, the API, the checkout and the customer app. They use a separate `quickmart_test` database, so your own data is never touched |
 
 ## Setup
 
@@ -78,7 +81,9 @@ python -m pytest
 | Online orders | `/online-orders` | The customer app's orders by stage: **New**, **Ready**, **Done today**. **Mark ready**, then **Hand over**, which saves the order as a sale | order board + UPDATE, INSERT | store |
 | Customer service | `/customer-service` | The customers' conversations, the ones waiting for a reply first, and a reply box | conversations + INSERT | customer |
 
-Every table and chart has a **Show SQL** box underneath: the exact SQL MySQL ran, with the filter values filled in, and a **Copy** button. It can be pasted into MySQL Workbench as it is.
+The header stays at the top while a page scrolls, so the other pages are always one click away.
+
+On **Restock alerts**, each product gets a flag for how urgent it is: a red circle with a cross for *Out of stock*, a red triangle for *Very low* (half the reorder level or less), an amber triangle for *Low* (at or below the reorder level). **Checkout** shows the same flags next to the stock.
 
 The filters are in the URL (`/restock?store_id=3`), so a filtered page can be bookmarked or reloaded. The chart also works with the keyboard: Tab to it, then use the arrow keys.
 
@@ -91,15 +96,15 @@ The demo story from the project plan, step by step:
 1. `flask --app app reset-db`, then `python app.py`.
 2. Open **Restock alerts** and pick *QuickMart Asia University*: Green Tea 600ml is not on the list.
 3. Open **Checkout**. Type `green` in *Find a product*, press **+** next to Green Tea 600ml ten times (or type 10). The total is NT$250.
-4. Press **Complete sale**. The receipt shows the stock going from 32 to 22 (the reorder level is 24) and says Green Tea is now on Restock alerts. **Show transaction SQL** shows every statement, from `START TRANSACTION` to `COMMIT`.
-5. Press **See Restock alerts**: Green Tea 600ml is there, with 22 in stock.
+4. Press **Complete sale**. The receipt shows the stock going from 32 to 22 (the reorder level is 24) and says Green Tea is now on Restock alerts. The transaction behind it, from `START TRANSACTION` to `COMMIT`, is under *Checkout: Complete sale* in [docs/webapp-sql.md](../docs/webapp-sql.md).
+5. Press **See Restock alerts**: Green Tea 600ml is there, flagged *Low*, with 22 in stock.
 6. Back on the **Dashboard**, today's revenue is NT$250 higher.
 
 To show that nothing half-saves, try selling more than is left (for example 50 Green Tea): the sale is refused with "Not enough stock", and no stock changes.
 
 ## Customer app
 
-QuickMart's shop for customers, at <http://127.0.0.1:5000/app>. On a phone it has a tab bar at the bottom; on a laptop (900 px and wider) a bar at the top, and the shop's filters down the side. Like the staff pages, every screen ends with **Show SQL**: each query the screen ran, as MySQL ran it, and after an action, its whole transaction.
+QuickMart's shop for customers, at <http://127.0.0.1:5000/app>. On a phone it has a tab bar at the bottom; on a laptop (900 px and wider) a bar at the top that stays while the page scrolls, and the shop's filters down the side. Every screen ends with a footer: the categories, your orders and card, the stores, and the photo credits. The SQL of every screen is in [docs/webapp-sql.md](../docs/webapp-sql.md).
 
 **Who can do what**
 
@@ -155,7 +160,7 @@ The other emails follow the same pattern: family name, a dot, given name, as in 
 1. `flask --app app reset-db`, then `python app.py`. For a real phone, see [Opening the app on a phone](#opening-the-app-on-a-phone).
 2. **Laptop:** open **Online orders**, and **Customer service** in a second tab.
 3. **Phone:** open `/app` without logging in. Look around the **Shop**, open a product to see its stock at every store, and add two products to the cart. In the cart, press **Log in to order**.
-4. Press **Fill in** next to Chiu Wei-Ting, then **Log in**. The cart is still there. Choose **Delivery** (free: Chiu Wei-Ting is a member), type an address and press **Place order**. **Show SQL** shows the whole transaction, from `START TRANSACTION` to `COMMIT`.
+4. Press **Fill in** next to Chiu Wei-Ting, then **Log in**. The cart is still there. Choose **Delivery** (free: Chiu Wei-Ting is a member), type an address and press **Place order**. The transaction is under *Checkout: Place order* in [docs/webapp-sql.md](../docs/webapp-sql.md).
 5. **Laptop:** the order appears under **New** by itself. Press **Mark ready**.
 6. **Phone:** within a few seconds the order says *On its way to you*. Press **Ask about this order**, write a question and send it.
 7. **Laptop:** in **Customer service** the conversation is at the top, *Waiting for a reply*. Answer it: the reply appears on the phone, and the laptop shows *Seen*.
@@ -191,7 +196,7 @@ Every report answers with the same shape:
 }
 ```
 
-`sql` is exactly what MySQL ran, with the values filled in. The **Show SQL** button can display it, and it can be pasted into MySQL Workbench as it is. Use `columns` for the table header order.
+`sql` is exactly what MySQL ran, with the values filled in, so it can be pasted into MySQL Workbench as it is. Use `columns` for the table header order.
 
 All parameters are optional. Dates look like `2026-11-30`; `start` and `end` are both included.
 

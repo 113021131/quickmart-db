@@ -14,6 +14,7 @@ Suppliers & members /suppliers-members Q5, Q6
 
 Online orders and Customer service (the customer app's staff side) are in service.py.
 """
+from collections import Counter
 from decimal import Decimal
 from types import SimpleNamespace
 
@@ -102,7 +103,7 @@ def format_axis(value):
 
 @bp.app_template_filter("fmt")
 def format_value(value, kind="text", decimals=None):
-    if kind in ("num", "stock"):
+    if kind == "num":
         return format_number(value, decimals)
     if kind == "money":
         return format_money(value, decimals)
@@ -116,10 +117,24 @@ def format_value(value, kind="text", decimals=None):
 @bp.app_template_global()
 def col(key, label, fmt="text", bar=None, strong=False, decimals=None):
     """One table column: col("revenue", "Revenue", "money", bar="bar").
-    fmt: text, num, money, pct, or stock (a number, with "Out of stock" at 0).
+    fmt: text, num, money, pct, or restock (how urgently the row's product needs restocking,
+    from its in_stock and reorder_level: a symbol and a word).
     bar: "bar" (length compared with the column's largest value) or "meter" (a percentage,
     out of 100). decimals: always show this many decimals (for values SQL rounds)."""
     return SimpleNamespace(key=key, label=label, fmt=fmt, bar=bar, strong=strong, decimals=decimals)
+
+
+@bp.app_template_global()
+def stock_level(in_stock, reorder_level):
+    """How urgently a product needs restocking at a store: "out" (nothing left), "urgent"
+    (half its reorder level or less), "low" (at or below its reorder level), or None."""
+    if in_stock <= 0:
+        return "out"
+    if in_stock * 2 <= reorder_level:
+        return "urgent"
+    if in_stock <= reorder_level:
+        return "low"
+    return None
 
 
 @bp.app_template_global()
@@ -193,8 +208,10 @@ def restock():
     stores, store = store_filter(conn)
     store_id = store["store_id"] if store else None
     as_of = arg_date("as_of", app_today())
+    alerts = reports.restock_alerts(conn, as_of, store_id)
+    levels = Counter(stock_level(r["in_stock"], r["reorder_level"]) for r in alerts["rows"])
     return render_template("restock.html", stores=stores, store=store, as_of=as_of,
-                           alerts=reports.restock_alerts(conn, as_of, store_id),
+                           alerts=alerts, levels=levels,
                            slow=reports.slow_moving_stock(conn, as_of, store_id))
 
 

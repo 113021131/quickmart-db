@@ -136,11 +136,10 @@
       return;
     }
     setCartCount(answer.count);
-    const doc = await live.fetchPage(true);
+    const doc = await live.fetchPage();
     const fresh = doc.getElementById("cart-view");
     if (!fresh) throw new Error("No cart in the answer");
     view.replaceChildren(...fresh.childNodes);
-    live.swapSql(doc);
 
     // The focus stays on the button you pressed, or the nearest thing that's still there.
     const pressed = button && button.id ? document.getElementById(button.id) : null;
@@ -196,7 +195,7 @@
     chatBox.value = "";
     setChatError("");
     announce("Message sent.");
-    await live.refresh({ sql: true, toEnd: true });  // your message, and the SQL that saved it
+    await live.refresh({ toEnd: true });  // your message, at the end of the conversation
   }
 
   if (chatForm) {

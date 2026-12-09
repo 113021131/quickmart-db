@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import sql_box, data_table, date_field, number_field, qtag %}
+{% from "_macros.html" import data_table, date_field, number_field, qtag %}
 {% block title %}Suppliers & members{% endblock %}
 {% block content %}
 <div class="page-head">
@@ -21,7 +21,6 @@
       col("units_received", "Units received", "num"),
       col("short_pct", "Short", "pct"),
   ], id="supplier-performance") }}
-  {{ sql_box(suppliers) }}
 </section>
 
 <section class="card" id="members">
@@ -42,6 +41,5 @@
       col("avg_per_visit", "Average per visit", "money"),
       col("favorite_category", "Favorite category"),
   ], numbered=True, id="top-members", empty="No member bought anything in these dates.") }}
-  {{ sql_box(members) }}
 </section>
 {% endblock %}

@@ -2,7 +2,7 @@
 
    Mark a part with data-live and an id. Every few seconds the page asks the server for
    itself again, with the header X-Live: 1 (so the request uses nothing up: no messages
-   meant for the next screen, no kept SQL), and swaps in each live part that changed.
+   meant for the next screen), and swaps in each live part that changed.
    The customer's Orders, Order and Chat screens use it, and so do the staff's Online
    orders and Customer service pages: a phone and a laptop see each other's orders and
    messages without anyone pressing reload.
@@ -42,14 +42,13 @@
     setTimeout(() => { status.textContent = text; }, 150);  // so the same words twice are read twice
   }
 
-  // The page as the server would show it now. live=false asks like a normal visit, so the
-  // SQL kept from the last action comes with it (used after sending a message).
-  async function fetchPage(live = true) {
+  // The page as the server would show it now.
+  async function fetchPage() {
     const response = await fetch(location.pathname + location.search, {
       credentials: "same-origin",
       cache: "no-store",
       redirect: "manual",
-      headers: live ? { "X-Live": "1" } : {},
+      headers: { "X-Live": "1" },
     });
     if (response.type === "opaqueredirect" || [401, 403, 404, 410].includes(response.status)) {
       const gone = new Error("This page is gone");
@@ -159,24 +158,10 @@
     }
   }
 
-  // "Show SQL" at the bottom of a customer screen, kept open if it was open.
-  function swapSql(doc) {
-    const panel = document.querySelector(".sql-panel");
-    const fresh = doc.querySelector(".sql-panel");
-    if (!panel || !fresh) return;
-    const details = panel.querySelector("details");
-    const freshDetails = fresh.querySelector("details");
-    if (details && freshDetails) freshDetails.open = details.open;
-    const hadFocus = panel.contains(document.activeElement);
-    panel.replaceWith(fresh);
-    if (hadFocus && freshDetails) freshDetails.querySelector("summary").focus({ preventScroll: true });
-    if (freshDetails) freshDetails.dispatchEvent(new Event("toggle"));  // app.js: let long SQL scroll by keyboard
-  }
-
-  async function check({ sql = false, toEnd = false } = {}) {
+  async function check({ toEnd = false } = {}) {
     const parts = liveParts();
-    if (!parts.length && !sql) return;
-    const doc = await fetchPage(!sql);
+    if (!parts.length) return;
+    const doc = await fetchPage();
     for (const part of parts) {
       const fresh = doc.getElementById(part.id);
       if (!fresh) continue;
@@ -184,7 +169,6 @@
       else waiting.set(part.id, fresh);
     }
     flush(toEnd);
-    if (sql) swapSql(doc);
   }
 
   // Check now. Resolves when done, whatever happened (an error only slows the next checks).
@@ -210,7 +194,7 @@
     clearTimeout(timer);
   }
 
-  window.QuickMartLive = { refresh, fetchPage, swapSql, announce };
+  window.QuickMartLive = { refresh, fetchPage, announce };
 
   const parts = liveParts();
   if (!parts.length) return;

@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import sql_box, data_table, store_select, date_field %}
+{% from "_macros.html" import data_table, store_select, date_field %}
 {% block title %}Dashboard{% endblock %}
 {% block content %}
 <div class="page-head">
@@ -81,7 +81,6 @@
     </div>
   </details>
   {% endif %}
-  {{ sql_box(data.by_hour) }}
 </section>
 
 <section class="card" id="per-store">
@@ -96,6 +95,5 @@
       col("revenue", "Revenue", "money", bar="bar"),
       col("profit", "Profit", "money"),
   ], id="store-totals") }}
-  {{ sql_box(data.totals) }}
 </section>
 {% endblock %}

@@ -49,7 +49,7 @@ def checkout(conn, store_id, employee_id, member_id, payment_method, items, sale
     quantities = merge_items(items)
     product_ids = sorted(quantities)  # lock rows in the same order every time, to avoid deadlocks
 
-    executed = ["START TRANSACTION;"]  # every statement we run, for the "Show SQL" button
+    executed = ["START TRANSACTION;"]  # every statement we run, returned as "sql"
 
     def run(cur, sql, params):
         executed.append(cur.mogrify(sql, params).strip() + ";")

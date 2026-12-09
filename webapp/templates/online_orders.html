@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import sql_box, store_select %}
+{% from "_macros.html" import store_select %}
 {% from "_staff_ui.html" import action_result, clock with context %}
 {% block title %}Online orders{% endblock %}
 {% block content %}
@@ -13,7 +13,7 @@
   <noscript><button class="btn" type="submit">Show</button></noscript>
 </form>
 
-{{ action_result(done_sql) }}
+{{ action_result() }}
 
 <div class="board" id="board" data-live>
   {%- for key, title, sub, orders in columns %}
@@ -85,14 +85,4 @@
   </section>
   {%- endfor %}
 </div>
-
-<section class="card">
-  <div class="card-head">
-    <h2>The SQL behind this page</h2>
-    <p class="sub">The orders, what's in them, and who can hand an order over.</p>
-  </div>
-  {{ sql_box(board, "SQL for the orders") }}
-  {{ sql_box(items, "SQL for the order items") }}
-  {{ sql_box(staff, "SQL for the staff list") }}
-</section>
 {% endblock %}

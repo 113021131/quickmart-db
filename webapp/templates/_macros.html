@@ -1,20 +1,5 @@
 {# Building blocks shared by the pages. Import them with
-   {% from "_macros.html" import sql_box, data_table %} #}
-
-
-{# The "Show SQL" button: the exact SQL MySQL ran, with a Copy button. #}
-{% macro sql_box(report, label="SQL") %}
-<details class="sql">
-  <summary>
-    <span class="when-closed">Show {{ label }}</span><span class="when-open">Hide {{ label }}</span>
-    <span class="sql-count">{{ report.row_count|num }} row{{ "" if report.row_count == 1 else "s" }}</span>
-  </summary>
-  <div class="sql-body">
-    <button type="button" class="btn btn-small copy" data-copy>Copy</button>
-    <pre><code>{{ report.sql }}</code></pre>
-  </div>
-</details>
-{% endmacro %}
+   {% from "_macros.html" import data_table, store_select %} #}
 
 
 {# A table of query results.
@@ -25,6 +10,7 @@
 {% macro data_table(report, columns, group=None, numbered=False, id=None, empty="No rows for these filters.") %}
 {%- set shown = columns|rejectattr("key", "equalto", group)|list if group else columns -%}
 {%- set width = shown|length + (1 if numbered else 0) -%}
+{%- set flagged = shown|selectattr("fmt", "equalto", "restock")|first -%}
 {%- set value_widths = bar_value_widths(report.rows, shown) -%}
 <div class="table-wrap">
   <table class="data"{% if id %} id="{{ id }}"{% endif %}>
@@ -41,7 +27,8 @@
       <tr class="group-row"><th scope="colgroup" colspan="{{ width }}">{{ row[group] }}</th></tr>
       {%- set ns.group_value = row[group] %}
       {%- endif %}
-      <tr data-row>
+      {%- set level = stock_level(row.in_stock, row.reorder_level) if flagged else None %}
+      <tr data-row{% if level %} class="stock-{{ level }}"{% endif %}>
         {%- if numbered %}<td class="num">{{ loop.index }}</td>{% endif %}
         {%- for c in shown %}
         <td class="{{ c.fmt }}{% if c.strong %} strong{% endif %}{% if c.bar %} has-bar{% endif %}">{{ cell(row, c, report.rows, value_widths.get(c.key)) }}</td>
@@ -62,8 +49,8 @@
 <span class="barcell"><span class="bar-track meter"><span class="bar" style="width: {{ bar_width(value, 100) }}%"></span></span><span class="bar-value" style="min-width: {{ value_width }}ch">{{ value|fmt(c.fmt, c.decimals) }}</span></span>
 {%- elif c.bar -%}
 <span class="barcell"><span class="bar-track"><span class="bar" style="width: {{ bar_width(value, rows|map(attribute=c.key)|max) }}%"></span></span><span class="bar-value" style="min-width: {{ value_width }}ch">{{ value|fmt(c.fmt, c.decimals) }}</span></span>
-{%- elif c.fmt == "stock" -%}
-{% if value <= 0 %}<span class="badge badge-critical"><span class="badge-icon" aria-hidden="true"></span>Out of stock</span> {% endif %}{{ value|num(c.decimals) }}
+{%- elif c.fmt == "restock" -%}
+{{ stock_flag(value, row.reorder_level) }}
 {%- else -%}
 {{ value|fmt(c.fmt, c.decimals) }}
 {%- endif -%}
@@ -100,12 +87,14 @@
 {% endmacro %}
 
 
-{# "Out of stock" / "Low": a status color always comes with an icon and a word. #}
-{% macro stock_badge(in_stock, reorder_level) %}
-{%- if in_stock <= 0 -%}
-<span class="badge badge-critical" title="Nothing left on the shelf"><span class="badge-icon" aria-hidden="true"></span>Out of stock</span>
-{%- elif in_stock <= reorder_level -%}
-<span class="badge badge-warning" title="At or below the reorder level ({{ reorder_level }})"><span class="badge-icon" aria-hidden="true"></span>Low</span>
+{# How urgently a product needs restocking: a shape, a color and a word, so it never
+   depends on color alone. checkout.js draws the same flags after a sale. #}
+{% macro stock_flag(in_stock, reorder_level, explain=True) %}
+{%- set level = stock_level(in_stock, reorder_level) -%}
+{%- if level == "out" -%}
+<span class="flag flag-out"{% if explain %} title="Nothing left on the shelf"{% endif %}><svg viewBox="0 0 16 16" aria-hidden="true"><circle class="flag-shape" cx="8" cy="8" r="7"/><path class="flag-mark" d="M5.6 5.6l4.8 4.8m0-4.8l-4.8 4.8"/></svg>Out of stock</span>
+{%- elif level -%}
+<span class="flag flag-{{ level }}"{% if explain %} title="{{ in_stock }} left; the reorder level is {{ reorder_level }}"{% endif %}><svg viewBox="0 0 16 16" aria-hidden="true"><path class="flag-shape" d="M8 1.8 14.8 14H1.2z"/><path class="flag-mark" d="M8 6.2v3.4"/><circle class="flag-dot" cx="8" cy="11.9" r="1.05"/></svg>{{ "Very low" if level == "urgent" else "Low" }}</span>
 {%- endif -%}
 {% endmacro %}
 

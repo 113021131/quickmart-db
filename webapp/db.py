@@ -75,9 +75,9 @@ def close_db(_error=None):
 def run_query(conn, sql, params=None):
     """Run a SELECT. Returns the SQL as MySQL received it, the column names and the rows.
 
-    The SQL string is what the "Show SQL" button displays: the parameters are already
-    filled in, so it can be pasted straight into MySQL Workbench. (Blank lines, left where
-    an optional filter such as the store is not used, are dropped from the displayed copy.)
+    The SQL string is what the JSON API returns and sql_doc.py writes out: the parameters
+    are already filled in, so it can be pasted straight into MySQL Workbench. (Blank lines,
+    left where an optional filter such as the store is not used, are dropped from it.)
     """
     with conn.cursor() as cur:
         executed = cur.mogrify(sql, params)

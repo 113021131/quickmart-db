@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import sql_box, data_table, store_select, date_field, qtag %}
+{% from "_macros.html" import data_table, store_select, date_field, qtag, stock_flag %}
 {% block title %}Restock alerts{% endblock %}
 {% block content %}
 <div class="page-head">
@@ -21,17 +21,24 @@
       Suggested order = twice the reorder level, plus the last 7 days' sales, minus what is left.
     </p>
   </div>
+  {%- if alerts.rows %}
+  <ul class="flag-key" aria-label="How urgent">
+    <li>{{ stock_flag(0, 1, explain=False) }} <strong>{{ levels["out"]|num }}</strong> with nothing left</li>
+    <li>{{ stock_flag(1, 2, explain=False) }} <strong>{{ levels["urgent"]|num }}</strong> at half the reorder level or less</li>
+    <li>{{ stock_flag(1, 1, explain=False) }} <strong>{{ levels["low"]|num }}</strong> at or below the reorder level</li>
+  </ul>
+  {%- endif %}
   {{ data_table(alerts, [
       col("store_name", "Store"),
+      col("in_stock", "Status", "restock"),
       col("product_name", "Product"),
-      col("in_stock", "In stock", "stock"),
+      col("in_stock", "In stock", "num"),
       col("reorder_level", "Reorder level", "num"),
       col("sold_last_7_days", "Sold, last 7 days", "num"),
       col("supplier_name", "Supplier"),
       col("supplier_phone", "Supplier phone"),
       col("suggested_order_qty", "Suggested order", "num", strong=True),
   ], group="store_name", id="restock-alerts", empty="Nothing is at or below its reorder level.") }}
-  {{ sql_box(alerts) }}
 </section>
 
 <section class="card" id="slow-moving">
@@ -50,6 +57,5 @@
       col("sold_last_30_days", "Sold, last 30 days", "num"),
       col("money_tied_up", "Money tied up", "money", bar="bar"),
   ], numbered=True, id="slow-moving-stock", empty="Everything on the shelf is selling.") }}
-  {{ sql_box(slow) }}
 </section>
 {% endblock %}

@@ -1,8 +1,8 @@
 /* Checkout page: the cart, and saving the sale with POST /api/checkout.
 
    The server does the real work in one transaction (checkout.py). This script only
-   collects the quantities, sends them, and shows the answer: the receipt with the
-   SQL of the whole transaction, or why the sale was refused. */
+   collects the quantities, sends them, and shows the answer: the receipt, or why the
+   sale was refused. */
 (() => {
   "use strict";
 
@@ -71,18 +71,37 @@
 
   const cartItems = () => products.filter((p) => quantity(p) > 0);
 
-  function badge(kind, text, title) {
-    const span = el("span", `badge badge-${kind}`);
+  // The same flags as stock_flag in _macros.html: a shape, a color and a word.
+  const SVG = "http://www.w3.org/2000/svg";
+  const SHAPES = {
+    out: [["circle", { class: "flag-shape", cx: 8, cy: 8, r: 7 }],
+          ["path", { class: "flag-mark", d: "M5.6 5.6l4.8 4.8m0-4.8l-4.8 4.8" }]],
+    warn: [["path", { class: "flag-shape", d: "M8 1.8 14.8 14H1.2z" }],
+           ["path", { class: "flag-mark", d: "M8 6.2v3.4" }],
+           ["circle", { class: "flag-dot", cx: 8, cy: 11.9, r: 1.05 }]],
+  };
+
+  function flag(level, text, title) {
+    const span = el("span", `flag flag-${level}`);
     span.title = title;
-    const icon = el("span", "badge-icon");
-    icon.setAttribute("aria-hidden", "true");
-    span.append(icon, text);
+    const svg = document.createElementNS(SVG, "svg");
+    svg.setAttribute("viewBox", "0 0 16 16");
+    svg.setAttribute("aria-hidden", "true");
+    for (const [tag, attrs] of SHAPES[level === "out" ? "out" : "warn"]) {
+      const shape = document.createElementNS(SVG, tag);
+      for (const [name, value] of Object.entries(attrs)) shape.setAttribute(name, value);
+      svg.append(shape);
+    }
+    span.append(svg, text);
     return span;
   }
 
+  // Out of stock, very low (half the reorder level or less), low (at or below it): as in pages.py.
   function stockBadge(stock, reorder) {
-    if (stock <= 0) return badge("critical", "Out of stock", "Nothing left on the shelf");
-    if (stock <= reorder) return badge("warning", "Low", `At or below the reorder level (${reorder})`);
+    if (stock <= 0) return flag("out", "Out of stock", "Nothing left on the shelf");
+    const title = `${number(stock)} left; the reorder level is ${number(reorder)}`;
+    if (stock * 2 <= reorder) return flag("urgent", "Very low", title);
+    if (stock <= reorder) return flag("low", "Low", title);
     return null;
   }
 
@@ -424,26 +443,7 @@
         `${names} ${low.length === 1 ? "is" : "are"} now at or below the reorder level, so ` +
         `${low.length === 1 ? "it shows" : "they show"} on Restock alerts.`));
     }
-    const statements = (sale.sql.match(/;$/gm) || []).length;
-    parts.push(sqlBox(sale.sql, "transaction SQL", `${statements} statements`));
     receiptBody.replaceChildren(...parts);
-  }
-
-  // The same "Show SQL" box as the server-side macro in _macros.html.
-  function sqlBox(sql, label, count) {
-    const details = el("details", "sql");
-    const summary = el("summary");
-    summary.append(el("span", "when-closed", `Show ${label}`), el("span", "when-open", `Hide ${label}`),
-                   el("span", "sql-count", count));
-    const body = el("div", "sql-body");
-    const copy = el("button", "btn btn-small copy", "Copy");
-    copy.type = "button";
-    copy.dataset.copy = "";
-    const pre = el("pre");
-    pre.append(el("code", null, sql));
-    body.append(copy, pre);
-    details.append(summary, body);
-    return details;
   }
 
   render();

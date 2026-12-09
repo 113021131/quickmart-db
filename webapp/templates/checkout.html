@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import sql_box, store_select, stock_badge %}
+{% from "_macros.html" import store_select, stock_flag %}
 {% block title %}Checkout{% endblock %}
 {% block scripts %}<script src="{{ url_for('static', filename='checkout.js') }}" defer></script>{% endblock %}
 {% block content %}
@@ -48,7 +48,7 @@
               data-price="{{ p.unit_price }}" data-stock="{{ p.in_stock }}" data-reorder="{{ p.reorder_level }}">
             <th scope="row"><span class="pname">{{ p.product_name }}</span><span class="pprice">{{ p.unit_price|money }}</span><span class="barcode">{{ p.barcode }}</span></th>
             <td class="money">{{ p.unit_price|money }}</td>
-            <td class="num stock-cell"><span data-stock-badge>{{ stock_badge(p.in_stock, p.reorder_level) }}</span> <span data-stock-text>{{ p.in_stock|num }}</span></td>
+            <td class="num stock-cell"><span data-stock-badge>{{ stock_flag(p.in_stock, p.reorder_level) }}</span> <span data-stock-text>{{ p.in_stock|num }}</span></td>
             <td class="qty-col">
               <div class="stepper">
                 <button type="button" class="step" data-step="-1" aria-label="One fewer {{ p.product_name }}">−</button>
@@ -63,7 +63,6 @@
       </table>
     </div>
     <p class="no-match" data-no-match hidden>No product matches “<span data-no-match-text></span>”.</p>
-    {{ sql_box(products, "SQL for this list") }}
     <div class="pos-bar" data-pos-bar hidden>
       <p><strong data-bar-total>NT$0</strong> <span data-bar-count></span></p>
       <a class="btn btn-primary" href="#sale">Go to sale</a>

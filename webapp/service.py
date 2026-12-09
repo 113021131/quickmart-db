@@ -17,7 +17,6 @@ from flask import Blueprint, abort, flash, redirect, render_template, request, u
 
 import customer_actions as actions
 import customer_queries as cq
-from customer import keep_sql, kept_sql
 from db import app_now, app_today, get_db
 from pages import store_filter
 from params import arg_int
@@ -47,7 +46,7 @@ def online_orders():
                 key=lambda o: o["completed_at"] or o["cancelled_at"], reverse=True)),
     ]
     return render_template("online_orders.html", stores=stores, store=store, columns=columns,
-                           done_sql=kept_sql("staff"), board=board, items=items, staff=staff)
+                           board=board, items=items, staff=staff)
 
 
 def _back_to_board(order_id):
@@ -58,7 +57,7 @@ def _back_to_board(order_id):
 @bp.post("/online-orders/<int:order_id>/ready")
 def mark_ready(order_id):
     return _order_action(order_id, lambda conn: actions.mark_ready(conn, order_id, app_now()),
-                         "Marking the order ready", f"Order {order_id} is ready.")
+                         f"Order {order_id} is ready.")
 
 
 @bp.post("/online-orders/<int:order_id>/hand-over")
@@ -70,16 +69,16 @@ def hand_over(order_id):
 
     def run(conn):
         return actions.complete_order(conn, order_id, int(employee_id), app_now())
-    return _order_action(order_id, run, "Handing the order over: it becomes a sale", None)
+    return _order_action(order_id, run, None)
 
 
 @bp.post("/online-orders/<int:order_id>/cancel")
 def cancel(order_id):
     return _order_action(order_id, lambda conn: actions.cancel_order(conn, order_id, app_now()),
-                         "Cancelling the order", f"Order {order_id} is cancelled. Its items are back in stock.")
+                         f"Order {order_id} is cancelled. Its items are back in stock.")
 
 
-def _order_action(order_id, run, title, message):
+def _order_action(order_id, run, message):
     try:
         done = run(get_db())
     except actions.ActionError as e:
@@ -87,7 +86,6 @@ def _order_action(order_id, run, title, message):
             abort(404, e.message)
         flash(e.message, "error")
     else:
-        keep_sql(title, done["sql"], side="staff")
         if message is None:  # handed over
             points = ""
             if done["member_id"]:
@@ -124,7 +122,7 @@ def customer_service():
                            orders=orders, thread=thread, marked=marked, staff=staff,
                            staff_by_store=[(name, list(rows)) for name, rows in
                                            groupby(staff["rows"], key=lambda e: e["store_name"])],
-                           replying_as=replying_as, done_sql=kept_sql("staff"),
+                           replying_as=replying_as,
                            draft=request.args.get("draft", ""))
 
 
@@ -132,8 +130,8 @@ def customer_service():
 def reply(customer_id):
     employee_id = request.form.get("employee_id", "")
     try:
-        sent = actions.send_message(get_db(), customer_id, request.form.get("body", ""), app_now(),
-                                    employee_id=int(employee_id) if employee_id.isdigit() else -1)
+        actions.send_message(get_db(), customer_id, request.form.get("body", ""), app_now(),
+                               employee_id=int(employee_id) if employee_id.isdigit() else -1)
     except actions.ActionError as e:
         if e.status == 404:
             abort(404, e.message)
@@ -141,6 +139,5 @@ def reply(customer_id):
         return redirect(url_for("service.customer_service", customer_id=customer_id,
                                 draft=request.form.get("body", "")[:actions.MAX_MESSAGE],
                                 **{"as": employee_id if employee_id.isdigit() else None}) + "#reply")
-    keep_sql("Sending your reply", sent["sql"], side="staff")
     return redirect(url_for("service.customer_service", customer_id=customer_id,
                             **{"as": employee_id}) + "#reply")

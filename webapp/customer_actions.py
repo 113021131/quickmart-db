@@ -12,7 +12,8 @@ two customers can't both order the last one. Cancelling puts them back. Handing 
 doesn't change the stock again: it saves a Sale and its Sale_Items at the prices the
 customer paid, so the order counts in the dashboard and the reports and earns points.
 
-Every function returns what it did plus "sql": the statements MySQL ran, for Show SQL.
+Every function returns what it did plus "sql": the statements MySQL ran (sql_doc.py writes
+them into docs/webapp-sql.md).
 """
 import re
 
@@ -53,7 +54,7 @@ class Transaction:
 
     def run(self, sql, params=None):
         shown = self.cur.mogrify(sql.strip(), params)
-        if self.hide:  # a password hash is not shown, even in Show SQL
+        if self.hide:  # a password hash is never written out, not even in the SQL doc
             shown = shown.replace(self.hide, "(the password hash, not shown)")
         self.statements.append(shown + ";")
         self.cur.execute(sql, params)

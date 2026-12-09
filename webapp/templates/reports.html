@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import sql_box, data_table, store_select, date_field, qtag %}
+{% from "_macros.html" import data_table, store_select, date_field, qtag %}
 {% block title %}Reports{% endblock %}
 {% block content %}
 <div class="page-head">
@@ -34,7 +34,6 @@
       col("profit", "Profit", "money", strong=True),
       col("margin_pct", "Margin", "pct", bar="meter"),
   ], group="store_name", id="profit-by-category") }}
-  {{ sql_box(profit) }}
 </section>
 
 <section class="card" id="time-of-day">
@@ -72,7 +71,6 @@
   {%- else %}
   <p class="empty-box">No sales for these filters.</p>
   {%- endif %}
-  {{ sql_box(by_time) }}
 </section>
 
 <section class="card" id="employees">
@@ -89,6 +87,5 @@
       col("revenue", "Revenue", "money", bar="bar"),
       col("avg_basket", "Average basket", "money", decimals=1),
   ], group="store_name", id="employee-ranking") }}
-  {{ sql_box(ranking) }}
 </section>
 {% endblock %}

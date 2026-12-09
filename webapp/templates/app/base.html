@@ -1,4 +1,4 @@
-{%- from "app/_ui.html" import icon, flashes, sql_panel, logo_mark, product_art -%}
+{%- from "app/_ui.html" import icon, flashes, logo_mark, product_art -%}
 <!doctype html>
 <html lang="en">
 <head>
@@ -31,6 +31,8 @@
   <a class="skip-link" href="#main">Skip to content</a>
   {%- set store = g.get("store") %}
   {%- set categories = g.get("categories") or [] %}
+  {#- The strip of links and the bar under it stay at the top while the page scrolls. #}
+  <div class="masthead">
   {#- The thin strip along the very top (computers only): the other screens of the app. #}
   <div class="utility">
     <div class="wrap utility-row">
@@ -85,6 +87,7 @@
       </div>
     </div>
   </header>
+  </div>
 
   {#- Where the prices, stock and pickup are from, on every screen, with a way to change it. #}
   {%- if store %}
@@ -102,8 +105,57 @@
   <main id="main" class="page">
     {{ flashes() }}
     {% block content %}{% endblock %}
-    {% if queries %}{{ sql_panel(queries) }}{% endif %}
   </main>
+
+  <footer class="site-foot">
+    <div class="wrap foot-grid">
+      <div class="foot-about">
+        <a class="brand foot-brand" href="{{ url_for('customer.home') }}">{{ logo_mark() }}<span class="brand-name">Quick<span>Mart</span></span></a>
+        <p>Your corner store in Taichung. Order ahead, then pick it up at the counter or have it delivered.</p>
+        <p class="foot-member">{{ icon("barcode") }}<span>Members pay 10% less, get free delivery and earn points.</span></p>
+      </div>
+      {%- if categories %}
+      <nav class="foot-col" aria-labelledby="foot-shop">
+        <h2 id="foot-shop">Shop</h2>
+        <ul>
+          {%- for c in categories %}
+          <li><a href="{{ url_for('customer.shop', category=c.category_id) }}">{{ c.category_name }}</a></li>
+          {%- endfor %}
+          <li><a href="{{ url_for('customer.shop') }}">All products</a></li>
+        </ul>
+      </nav>
+      {%- endif %}
+      <nav class="foot-col" aria-labelledby="foot-help">
+        <h2 id="foot-help">Your QuickMart</h2>
+        <ul>
+          <li><a href="{{ url_for('customer.orders') }}">Your orders</a></li>
+          <li><a href="{{ url_for('member.card') if member else url_for('member.membership') }}">{{ "Member card" if member else "Membership" }}</a></li>
+          <li><a href="{{ url_for('customer.chat') }}">Chat with us</a></li>
+          <li><a href="{{ url_for('customer.cart') }}">Cart</a></li>
+          <li><a href="{{ url_for('customer.account') }}">{{ "Account" if customer else "Log in or sign up" }}</a></li>
+        </ul>
+      </nav>
+      {%- if g.get("stores") %}
+      <div class="foot-col">
+        <h2 id="foot-stores">Stores</h2>
+        <ul class="foot-stores" aria-labelledby="foot-stores">
+          {%- for s in g.stores %}
+          {%- set place = [s.district] if s.district != s.store_name|store_short else [] %}
+          {%- set about = place + (["open 24 hours"] if s.open_24h else []) %}
+          <li><a href="{{ url_for('customer.stores') }}">{{ s.store_name|store_short }}</a>
+            {%- if about %}<span>{{ about|join(" · ") }}</span>{% endif %}</li>
+          {%- endfor %}
+        </ul>
+      </div>
+      {%- endif %}
+    </div>
+    <div class="foot-base">
+      <div class="wrap foot-base-row">
+        <p>© 2026 QuickMart. A class project for Introduction to Database Systems, Asia University.</p>
+        <p><a href="{{ url_for('customer.photos') }}">Photos from Pixabay</a><a href="{{ url_for('pages.dashboard') }}">Staff pages</a></p>
+      </div>
+    </div>
+  </footer>
 
   <nav class="tabbar" aria-label="Main">
     <ul>

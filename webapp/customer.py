@@ -17,14 +17,12 @@ Chat        /app/chat                       logged in, own conversation only
 Account     /app/account                    everyone (log in or sign up), or your account
 Log in      /app/sign-in, Sign up /app/sign-up
 
-Every screen ends with "Show SQL": the queries it ran (customer_queries.py), and after an
-action, the transaction that did it (customer_actions.py).
+The screens run the queries in customer_queries.py; every change is one transaction in
+customer_actions.py. docs/webapp-sql.md lists the SQL of every screen (made by sql_doc.py).
 """
 import json
 import re
 import secrets
-import threading
-from collections import OrderedDict
 from datetime import timedelta
 from decimal import Decimal
 from functools import wraps
@@ -52,8 +50,8 @@ DEMO_PASSWORD = "quickmart"       # every sample account's password (database/ge
 
 def load_customer():
     """Before every /app screen: the logged-in customer (or None for a guest) in g.customer,
-    and the queries that found them in g.chrome, so Show SQL lists them too."""
-    g.customer, g.unread, g.chrome = None, 0, []
+    and how many replies they haven't read in g.unread."""
+    g.customer, g.unread = None, 0
     customer_id = session.get("customer_id")
     if type(customer_id) is not int:
         return
@@ -64,7 +62,6 @@ def load_customer():
         return
     unread = cq.unread_replies(conn, customer_id)
     g.customer, g.unread = found["rows"][0], unread["rows"][0]["unread"]
-    g.chrome += [found, unread]
 
 
 bp.before_request(load_customer)
@@ -79,7 +76,6 @@ def current_store():
     guest starts at the first store; choosing one on Stores keeps it for the visit."""
     if "store" not in g:
         found = cq.stores(get_db())
-        g.chrome.append(found)
         g.stores = found["rows"]
         if not g.stores:
             abort(503, "There are no stores in the database. Load seed.sql first.")
@@ -90,14 +86,12 @@ def current_store():
 
 def load_header():
     """Before every /app screen: what its header shows. The store that prices, stock and
-    pickup are for, and the categories for the Categories menu. Their queries go to Show SQL
-    with the rest. A page asking for itself again (live.js), or a form sent by the page's own
-    script, gets no header, so it skips them."""
+    pickup are for, and the categories for the Categories menu. A page asking for itself again
+    (live.js), or a form sent by the page's own script, gets no header, so it skips them."""
     if is_live() or from_script():
         return
     current_store()
     found = cq.categories(get_db())
-    g.chrome.append(found)
     g.categories = found["rows"]
 
 
@@ -169,38 +163,6 @@ def is_live():
     """True when a page is asking for itself again to stay up to date (static/live.js).
     Such a request must not use anything up that is meant for the next real screen."""
     return bool(request.headers.get("X-Live"))
-
-
-# ---------------------------------------------------------------- Show SQL after an action
-
-# After a form is sent, the browser is redirected to the next screen (so pressing reload
-# can't send it twice). That screen shows the transaction's SQL, kept here in between.
-_kept = OrderedDict()
-_kept_lock = threading.Lock()
-KEEP_AT_MOST = 200
-
-
-def keep_sql(title, sql, side="app"):
-    token = secrets.token_urlsafe(12)
-    with _kept_lock:
-        _kept[token] = {"title": title, "sql": sql, "statements": sql.count(";")}
-        while len(_kept) > KEEP_AT_MOST:
-            _kept.popitem(last=False)
-    session[f"sql_{side}"] = token
-
-
-def kept_sql(side="app"):
-    if is_live():
-        return None
-    token = session.pop(f"sql_{side}", None)
-    with _kept_lock:
-        return _kept.pop(token, None) if token else None
-
-
-def screen_queries(*queries):
-    """The queries for Show SQL: what you just did (if anything), the queries for the
-    screen, then the ones every screen runs (who is logged in, the stores)."""
-    return [q for q in (kept_sql(), *queries, *g.chrome) if q]
 
 
 @bp.after_app_request
@@ -317,9 +279,7 @@ def home():
                            card=card["rows"][0] if card else None, picks=picks,
                            band_name=band_name, now_category=now_category,
                            right_now=right_now["rows"] if right_now else [],
-                           bundles=bundles, deals=deals["rows"],
-                           queries=screen_queries(open_orders, card, popular, bands, right_now,
-                                                  pairs, paired, deals, picks))
+                           bundles=bundles, deals=deals["rows"])
 
 
 @bp.get("/shop")
@@ -342,8 +302,7 @@ def shop():
     return render_template("app/shop.html", store=store, q=q, category=category,
                            categories=g.categories, max_price=max_price, sort=sort,
                            in_stock=in_stock, products=found["rows"],
-                           filtered=bool(q or category or max_price or in_stock),
-                           queries=screen_queries(found))
+                           filtered=bool(q or category or max_price or in_stock))
 
 
 @bp.get("/shop/<int:product_id>")
@@ -357,8 +316,7 @@ def product(product_id):
     here = next((s for s in stock["rows"] if s["store_id"] == store["store_id"]), None)
     return render_template("app/product.html", store=store, p=found["rows"][0],
                            stock=stock["rows"], here=here, with_it=with_it["rows"],
-                           in_cart=get_cart().get(product_id, 0),
-                           queries=screen_queries(found, stock, with_it))
+                           in_cart=get_cart().get(product_id, 0))
 
 
 @bp.route("/stores", methods=["GET", "POST"])
@@ -375,8 +333,7 @@ def stores():
     visits = mq.my_stores(conn, g.customer["member_id"]) if is_member() else None
     by_store = {r["store_id"]: r for r in visits["rows"]} if visits else {}
     return render_template("app/stores.html", store=store, stores=g.stores, visits=by_store,
-                           next_page=safe_next(request.args.get("next"), "customer.stores"),
-                           queries=screen_queries(visits))
+                           next_page=safe_next(request.args.get("next"), "customer.stores"))
 
 
 SHOP_ARGS = ("q", "category", "price", "in_stock", "sort")
@@ -403,9 +360,8 @@ def cart():
     conn, store = get_db(), current_store()
     if request.method == "POST":
         return change_cart(conn)
-    found, lines, sums = cart_lines(conn, get_cart(), store)
-    return render_template("app/cart.html", store=store, lines=lines, sums=sums,
-                           queries=screen_queries(found))
+    _, lines, sums = cart_lines(conn, get_cart(), store)
+    return render_template("app/cart.html", store=store, lines=lines, sums=sums)
 
 
 def change_cart(conn):
@@ -465,14 +421,13 @@ def checkout():
             error = e
         else:
             save_cart({})
-            keep_sql("Placing your order", placed["sql"])
             flash(f"Order {placed['order_id']} is placed. {store['store_name']} will pack it now.")
             return redirect(url_for("customer.order", order_id=placed["order_id"]))
-    found, lines, _ = cart_lines(conn, cart, store)
+    _, lines, _ = cart_lines(conn, cart, store)
     sums = {how: totals(lines, how) for how in actions.FULFILMENTS}
     return render_template("app/checkout.html", store=store, lines=lines, sums=sums, form=form,
-                           error=error, payment_methods=actions.PAYMENT_METHODS,
-                           queries=screen_queries(found)), (error.status if error else 200)
+                           error=error, payment_methods=actions.PAYMENT_METHODS
+                           ), (error.status if error else 200)
 
 
 # ---------------------------------------------------------------- orders
@@ -484,8 +439,7 @@ def orders():
     rows = found["rows"]
     return render_template("app/orders.html",
                            open=[o for o in rows if o["status"] in ("Placed", "Ready")],
-                           done=[o for o in rows if o["status"] not in ("Placed", "Ready")],
-                           queries=screen_queries(found))
+                           done=[o for o in rows if o["status"] not in ("Placed", "Ready")])
 
 
 @bp.get("/orders/<int:order_id>")
@@ -501,21 +455,19 @@ def order(order_id):
     shelf = sum((i["shelf_price"] * i["quantity"] for i in lines), Decimal(0))
     return render_template("app/order.html", o=o, items=lines, paid=paid, discount=shelf - paid,
                            total=paid + o["delivery_fee"], units=sum(i["quantity"] for i in lines),
-                           points=mq.points_for(paid) if g.customer["member_id"] else 0,
-                           queries=screen_queries(head, items))
+                           points=mq.points_for(paid) if g.customer["member_id"] else 0)
 
 
 @bp.post("/orders/<int:order_id>/cancel")
 @login_required("Log in to see your orders.", back="customer.orders")
 def cancel_order(order_id):
     try:
-        done = actions.cancel_order(get_db(), order_id, app_now(), customer_id=g.customer["customer_id"])
+        actions.cancel_order(get_db(), order_id, app_now(), customer_id=g.customer["customer_id"])
     except actions.ActionError as e:
         if e.status == 404:
             abort(404, f"You have no order {order_id}.")
         flash(e.message, "error")
     else:
-        keep_sql("Cancelling your order", done["sql"])
         flash(f"Order {order_id} is cancelled.")
     return redirect(url_for("customer.order", order_id=order_id))
 
@@ -536,7 +488,6 @@ def chat():
                 return jsonify(ok=False, error=e.message), e.status
             error = e.message
         else:
-            keep_sql("Sending your message", sent["sql"])
             if from_script():  # the page then reloads its messages, and this SQL with them
                 return jsonify(ok=True, message_id=sent["message_id"])
             return redirect(url_for("customer.chat"))
@@ -548,15 +499,15 @@ def chat():
     if marked:
         g.unread = 0
     found = cq.messages(conn, customer_id)
-    return render_template("app/chat.html", messages=found["rows"], draft=draft, error=error,
-                           queries=screen_queries(found, marked)), (400 if error else 200)
+    return render_template("app/chat.html", messages=found["rows"], draft=draft,
+                           error=error), (400 if error else 200)
 
 
 # ---------------------------------------------------------------- account: log in, sign up
 
 @bp.get("/account")
 def account():
-    return render_template("app/account.html", queries=screen_queries())
+    return render_template("app/account.html")
 
 
 @bp.route("/sign-in", methods=["GET", "POST"])
@@ -584,8 +535,7 @@ def sign_in():
     demos = demo_accounts(conn)
     return render_template("app/sign_in.html", email=email, error=error, demos=demos["rows"],
                            demo_password=DEMO_PASSWORD,
-                           next_page=request.values.get("next") and next_page,
-                           queries=screen_queries(lookup, demos)), (400 if error else 200)
+                           next_page=request.values.get("next") and next_page), (400 if error else 200)
 
 
 @bp.route("/sign-up", methods=["GET", "POST"])
@@ -603,14 +553,13 @@ def sign_up():
             error = e
         else:
             start_session(created["customer_id"])
-            keep_sql("Creating your account", created["sql"])
             flash(f"Welcome to QuickMart, {name}. Your account is ready.")
             return redirect(next_page)
     elif g.customer:
         return redirect(next_page)
     return render_template("app/sign_up.html", form=form, error=error,
-                           next_page=request.values.get("next") and next_page,
-                           queries=screen_queries()), (error.status if error else 200)
+                           next_page=request.values.get("next") and next_page
+                           ), (error.status if error else 200)
 
 
 @bp.post("/sign-out")
@@ -761,7 +710,7 @@ def photos():
     for _, entries in groups:
         for entry in entries:
             entry["photo"], entry["credit"] = photo_url(entry["key"]), credits.get(entry["key"])
-    return render_template("app/photos.html", groups=groups, queries=screen_queries())
+    return render_template("app/photos.html", groups=groups)
 
 
 @bp.app_template_filter("store_short")

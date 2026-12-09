@@ -10,36 +10,7 @@
     });
   }
 
-  // 2. The "Copy" button in every "Show SQL" box (also the ones added later by checkout.js).
-  document.addEventListener("click", async (event) => {
-    const button = event.target.closest("[data-copy]");
-    if (!button) return;
-    const code = button.closest(".sql-body").querySelector("pre");
-    let copied = false;
-    try {
-      await navigator.clipboard.writeText(code.textContent);
-      copied = true;
-    } catch (error) {
-      copied = copyBySelecting(code);  // older browsers, or a page not opened on localhost
-    }
-    button.textContent = copied ? "Copied" : "Press Ctrl+C";
-    setTimeout(() => { button.textContent = "Copy"; }, 1800);
-  });
-
-  function copyBySelecting(element) {
-    const range = document.createRange();
-    range.selectNodeContents(element);
-    const selection = window.getSelection();
-    selection.removeAllRanges();
-    selection.addRange(range);  // if copying fails, the text stays selected for Ctrl+C
-    try {
-      return document.execCommand("copy");
-    } catch (error) {
-      return false;
-    }
-  }
-
-  // 3. Chart tooltips: point at a column, or focus it with the keyboard, to see its value.
+  // 2. Chart tooltips: point at a column, or focus it with the keyboard, to see its value.
   const tip = document.createElement("div");
   tip.className = "chart-tip";
   tip.hidden = true;
@@ -106,7 +77,7 @@
   window.addEventListener("scroll", placeTip, { passive: true });
   window.addEventListener("resize", placeTip);
 
-  // 4. A chart is one Tab stop; the left and right arrow keys (and Home, End) move between hours.
+  // 3. A chart is one Tab stop; the left and right arrow keys (and Home, End) move between hours.
   document.addEventListener("keydown", (event) => {
     const current = event.target.closest && event.target.closest(".chart [data-tip-value]");
     if (!current) return;
@@ -121,10 +92,10 @@
     next.focus();
   });
 
-  // 5. A box that scrolls (a wide table on a small screen, a long SQL line) can be focused,
+  // 4. A box that scrolls (a wide table on a small screen) can be focused,
   //    so it can be scrolled with the keyboard too. Checked again when a <details> opens.
   function markScrollable() {
-    for (const box of document.querySelectorAll(".table-wrap, details.sql pre")) {
+    for (const box of document.querySelectorAll(".table-wrap")) {
       const scrolls = box.scrollWidth > box.clientWidth + 1 || box.scrollHeight > box.clientHeight + 1;
       if (scrolls) box.tabIndex = 0;
       else box.removeAttribute("tabindex");

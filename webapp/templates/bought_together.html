@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import sql_box, data_table, date_field, number_field, qtag %}
+{% from "_macros.html" import data_table, date_field, number_field, qtag %}
 {% block title %}Bought together{% endblock %}
 {% block content %}
 <div class="page-head">
@@ -25,6 +25,5 @@
       col("product_b", "Bought with"),
       col("times_together", "Times together", "num", bar="bar"),
   ], numbered=True, id="bought-together", empty="No pair was bought together that often. Try a lower number.") }}
-  {{ sql_box(pairs) }}
 </section>
 {% endblock %}

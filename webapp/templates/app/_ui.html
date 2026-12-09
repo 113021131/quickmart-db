@@ -1,5 +1,5 @@
 {# Building blocks of the customer app. Import what a screen needs, for example
-   {% from "app/_ui.html" import icon, product_card, sql_panel %} #}
+   {% from "app/_ui.html" import icon, product_card %} #}
 
 
 {# Line icons, 24x24, drawn in the text color. They are decoration: the words next to them
@@ -224,28 +224,3 @@
 {%- endif %}
 {%- endmacro %}
 
-
-{# "Show SQL" at the bottom of every screen: each query the screen ran, as MySQL ran it. #}
-{% macro sql_panel(queries) -%}
-<section class="sql-panel" aria-labelledby="sql-panel-title">
-  <h2 id="sql-panel-title" class="visually-hidden">The SQL behind this screen</h2>
-  <details class="sql">
-    <summary>
-      <span class="when-closed">Show SQL</span><span class="when-open">Hide SQL</span>
-      <span class="sql-count">{{ queries|length }} {{ "query" if queries|length == 1 else "queries" }}</span>
-    </summary>
-    {%- for q in queries %}
-    <div class="sql-query">
-      <h3>{{ q.title }}</h3>
-      <p class="sql-rows">
-        {%- if q.statements is defined %}{{ q.statements|num }} statements in one transaction
-        {%- else %}{{ q.row_count|num }} row{{ "" if q.row_count == 1 else "s" }}{% if q.rows_label %} {{ q.rows_label }}{% endif %}{% endif %}</p>
-      <div class="sql-body">
-        <button type="button" class="copy" data-copy>Copy</button>
-        <pre><code>{{ q.sql }}</code></pre>
-      </div>
-    </div>
-    {%- endfor %}
-  </details>
-</section>
-{%- endmacro %}

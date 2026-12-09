@@ -92,26 +92,14 @@ def test_every_page_renders(client, url, name):
     assert [(href, unescape(label)) for href, _, label in nav] == list(PAGES.items())
     assert [unescape(label) for _, current, label in nav if current] == [name]
     assert "Mon 30 Nov 2026" in html, "today's date, from APP_TODAY"
-    assert "Show SQL" in html and '<pre><code>' in html
+    assert "Show SQL" not in html and "<pre><code>" not in html, "the SQL is in docs/webapp-sql.md"
     for leftover in ("{{", "{%", ">None<", "Undefined", ">nan<", "NaN"):
         assert leftover not in html
 
 
-@pytest.mark.parametrize("url", PAGES)
-def test_every_show_sql_box_has_runnable_sql(client, url):
-    html = get_html(client, url)
-    boxes = re.findall(r"<pre><code>(.*?)</code></pre>", html, re.S)
-    assert boxes
-    for sql in map(unescape, boxes):
-        assert sql.lstrip().startswith(("SELECT", "WITH")), sql[:80]
-        assert "%(" not in sql, "the values are filled in"
-        assert "\n\n" not in sql, "no blank lines left by unused filters"
-
-
-def test_sql_is_escaped_in_the_page(client):
-    html = get_html(client, "/bought-together")
-    assert "a.product_id &lt; b.product_id" in html
-    assert "a.product_id < b.product_id" not in html
+def test_the_header_stays_at_the_top(client):
+    css = client.get("/static/style.css").get_data(as_text=True)
+    assert re.search(r"\.site-header \{ position: sticky; top: 0;", css)
 
 
 # ---------------------------------------------------------------- each table = its API report
@@ -143,11 +131,31 @@ def test_restock_page_matches_the_docs(client):
     p = page(client, "/restock")
     assert len(p.tables["restock-alerts"]) == 24
     first = p.tables["restock-alerts"][0]
-    # Product, in stock, reorder level, sold last 7 days, supplier, phone, suggested order
-    assert first == ["Sparkling Water 500ml", "10", "24", "4", "Island Beverage Co.", "04-2350-1101", "42"]
+    # Status, product, in stock, reorder level, sold last 7 days, supplier, phone, suggested order
+    assert first == ["Very low", "Sparkling Water 500ml", "10", "24", "4", "Island Beverage Co.", "04-2350-1101", "42"]
     html = get_html(client, "/restock")
     groups = re.findall(r'<tr class="group-row"><th[^>]*>([^<]+)</th>', html)
     assert groups[0] == "QuickMart Asia University" and len(groups) == len(set(groups)) == 5
+
+
+def test_restock_flags_say_how_urgent(client):
+    """Out of stock at 0, very low at half the reorder level or less, low up to the level."""
+    p = page(client, "/restock")
+    html = get_html(client, "/restock")
+    expected = []
+    for row in api(client, "/api/reports/restock-alerts")["rows"]:
+        stock, level = row["in_stock"], row["reorder_level"]
+        expected.append("Out of stock" if stock <= 0 else "Very low" if stock * 2 <= level else "Low")
+    assert [r[0] for r in p.tables["restock-alerts"]] == expected
+    counts = {word: expected.count(word) for word in ("Out of stock", "Very low", "Low")}
+    assert counts == {"Out of stock": 2, "Very low": 13, "Low": 9}
+    key = " ".join(re.search(r'<ul class="flag-key".*?</ul>', html, re.S).group(0).split())
+    for number, words in [(2, "with nothing left"), (13, "at half the reorder level or less"),
+                          (9, "at or below the reorder level")]:
+        assert f"<strong>{number}</strong> {words}" in key
+    for kind in ("out", "urgent", "low"):                      # a shape and a word, not only a color
+        assert f'<tr data-row class="stock-{kind}">' in html
+        assert re.search(rf'<span class="flag flag-{kind}"[^>]*><svg viewBox="0 0 16 16" aria-hidden="true">', html)
 
 
 def test_profit_and_ranking_tables(client):
@@ -205,14 +213,16 @@ def test_store_filter_on_restock(client):
     assert selected(p.selects["store_id"]) == ["3"]
     groups = re.findall(r'<tr class="group-row"><th[^>]*>([^<]+)</th>', html)
     assert set(groups) == {"QuickMart Fengjia"}
-    assert len(p.tables["restock-alerts"]) == api(client, "/api/reports/restock-alerts?store_id=3")["row_count"]
-    assert "AND ss.store_id = 3" in unescape(html)
+    report = api(client, "/api/reports/restock-alerts?store_id=3")
+    assert len(p.tables["restock-alerts"]) == report["row_count"] and "AND ss.store_id = 3" in report["sql"]
 
 
 def test_date_filters_keep_their_values(client):
     html = get_html(client, "/reports?start=2026-10-01&end=2026-10-31&store_id=2")
     assert 'name="start" value="2026-10-01"' in html and 'name="end" value="2026-10-31"' in html
-    assert "'2026-10-01'" in unescape(html) and "'2026-11-01'" in unescape(html)
+    report = api(client, "/api/reports/profit-by-category?start=2026-10-01&end=2026-10-31&store_id=2")
+    assert "'2026-10-01'" in report["sql"] and "'2026-11-01'" in report["sql"]
+    assert len(Page(html).tables["profit-by-category"]) == report["row_count"]
     assert selected(Page(html).selects["store_id"]) == ["2"]
 
 
@@ -303,7 +313,7 @@ def test_checkout_page_for_another_store(client):
 def test_sale_shows_up_on_the_pages(client):
     """The demo: sell 10 Green Tea at store 1, and the pages show the new stock."""
     def green_tea_row(url):
-        return next(r for r in page(client, url).tables["restock-alerts"] if r[0] == "Green Tea 600ml")
+        return next(r for r in page(client, url).tables["restock-alerts"] if r[1] == "Green Tea 600ml")
 
     def tile(name):
         return re.search(rf'data-total="{name}">([^<]+)<', get_html(client, "/")).group(1)
@@ -317,7 +327,7 @@ def test_sale_shows_up_on_the_pages(client):
     assert res.status_code == 201, res.get_json()
     assert res.get_json()["total"] == 250
 
-    assert green_tea_row("/restock?store_id=1")[:3] == ["Green Tea 600ml", "22", "24"]
+    assert green_tea_row("/restock?store_id=1")[:4] == ["Low", "Green Tea 600ml", "22", "24"]
     row = next(r for r in page(client, "/checkout").products if r["data-id"] == str(GREEN_TEA))
     assert row["data-stock"] == "22"
     before = int(revenue_before.removeprefix("NT$").replace(",", ""))

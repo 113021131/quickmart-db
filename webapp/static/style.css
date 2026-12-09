@@ -28,6 +28,7 @@
   --radius: 12px;
   --shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  --header-height: 96px;      /* the header that stays at the top: the brand row and the tabs */
 
   /* Category colors (Q2), in a fixed order that passes the colorblind checks. */
   --cat-1: #257de0; --cat-2: #f47230; --cat-3: #00b894; --cat-4: #f2a600;
@@ -37,7 +38,7 @@
 *, *::before, *::after { box-sizing: border-box; }
 [hidden] { display: none !important; }
 
-html { -webkit-text-size-adjust: 100%; }
+html { -webkit-text-size-adjust: 100%; scroll-padding-top: calc(var(--header-height) + 12px); }
 body {
   margin: 0;
   background: var(--page);
@@ -60,7 +61,8 @@ h1, h2, h3 { line-height: 1.25; }
 
 /* ---------------------------------------------------------------- header and navigation */
 
-.site-header { background: var(--surface); border-bottom: 1px solid var(--line); }
+/* The header stays at the top while the page scrolls, so every page is one click away. */
+.site-header { position: sticky; top: 0; z-index: 20; background: var(--surface); border-bottom: 1px solid var(--line); }
 .header-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding-top: 14px; padding-bottom: 6px; }
 .brand { display: flex; align-items: center; gap: 10px; color: var(--ink); text-decoration: none; }
 .brand:hover { color: var(--ink); }
@@ -172,31 +174,23 @@ table.data td.empty { text-align: center; color: var(--ink-2); padding: 22px 10p
 .bar-track.meter .bar { border-radius: 4px; }
 .bar-value { text-align: right; }  /* its min-width, in ch, comes from the longest value in the column */
 
-/* ---------------------------------------------------------------- Show SQL and table views */
+/* ---------------------------------------------------------------- table views (Show as table) */
 
-details.sql, details.table-view { margin-top: 12px; }
+details.table-view { margin-top: 12px; }
 details > summary { list-style: none; }
 details > summary::-webkit-details-marker { display: none; }
-details.sql > summary, details.table-view > summary {
+details.table-view > summary {
   display: inline-flex; align-items: center; gap: 8px; cursor: pointer; user-select: none;
   font-size: 13.5px; font-weight: 600; color: var(--accent); padding: 4px 2px;
 }
-details.sql > summary::before, details.table-view > summary::before {
+details.table-view > summary::before {
   content: ""; width: 7px; height: 7px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor;
   transform: rotate(-45deg); margin-right: 2px; transition: transform 0.15s ease;
 }
-details[open].sql > summary::before, details[open].table-view > summary::before { transform: rotate(45deg); }
+details[open].table-view > summary::before { transform: rotate(45deg); }
 details > summary .when-open { display: none; }
 details[open] > summary .when-open { display: inline; }
 details[open] > summary .when-closed { display: none; }
-.sql-count { color: var(--ink-2); font-weight: 400; }
-.sql-body { position: relative; margin-top: 6px; }
-.sql-body pre {
-  margin: 0; padding: 14px 16px; padding-right: 84px; border-radius: 10px; overflow-x: auto;
-  background: #111827; color: #e5e7eb; font: 13px/1.55 var(--mono); tab-size: 4;
-}
-.sql-body .copy { position: absolute; top: 8px; right: 8px; background: rgba(255, 255, 255, 0.08); border-color: rgba(255, 255, 255, 0.18); color: #e5e7eb; }
-.sql-body .copy:hover { background: rgba(255, 255, 255, 0.16); color: #fff; }
 details.table-view .table-wrap { margin-top: 8px; max-height: 360px; overflow-y: auto; }
 
 /* ---------------------------------------------------------------- chart */
@@ -233,6 +227,34 @@ details.table-view .table-wrap { margin-top: 8px; max-height: 360px; overflow-y:
 .badge-warning { background: var(--warning-wash); }
 .badge-warning .badge-icon { background: var(--warning); }
 
+/* How urgently a product needs restocking (Restock alerts, Checkout). A shape, a color and
+   a word: a red circle with a cross, a red triangle, an amber triangle. */
+.flag {
+  display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px 2px 4px; border-radius: 999px;
+  font-size: 12.5px; font-weight: 700; line-height: 18px; white-space: nowrap; vertical-align: middle;
+}
+.flag svg { width: 16px; height: 16px; flex: none; overflow: visible; }
+.flag-shape { stroke-width: 1.6; stroke-linejoin: round; }
+.flag-mark { fill: none; stroke-width: 2; stroke-linecap: round; }
+.flag-out { background: var(--critical-text); color: #fff; }
+.flag-out .flag-shape { fill: #fff; stroke: #fff; }
+.flag-out .flag-mark { stroke: var(--critical-text); }
+.flag-urgent { background: var(--critical-wash); color: var(--critical-text); box-shadow: inset 0 0 0 1px #f2bcb8; }
+.flag-urgent .flag-shape { fill: var(--critical); stroke: var(--critical); }
+.flag-urgent .flag-mark { stroke: #fff; }
+.flag-urgent .flag-dot { fill: #fff; }
+.flag-low { background: var(--warning-wash); color: #6b4a00; box-shadow: inset 0 0 0 1px #f1d58a; }
+.flag-low .flag-shape { fill: var(--warning); stroke: var(--warning); }
+.flag-low .flag-mark { stroke: var(--ink); }
+.flag-low .flag-dot { fill: var(--ink); }
+/* The rows get the same color down their left edge, so the worst stand out in a long list. */
+table.data tr.stock-out > td:first-child, table.data tr.stock-urgent > td:first-child { box-shadow: inset 4px 0 0 var(--critical); }
+table.data tr.stock-low > td:first-child { box-shadow: inset 4px 0 0 var(--warning); }
+table.data tr.stock-out > td { background: #fff8f7; }
+.flag-key { display: flex; flex-wrap: wrap; gap: 8px 22px; margin: 0 0 12px; padding: 0; list-style: none; font-size: 13.5px; color: var(--ink-2); }
+.flag-key li { display: flex; align-items: center; gap: 8px; }
+.flag-key strong { color: var(--ink); font-weight: 700; }
+
 .notice { margin: 12px 0; padding: 10px 12px; border-radius: 8px; font-size: 14px; border: 1px solid transparent; }
 .notice-critical { background: var(--critical-wash); border-color: #f4c7c4; color: var(--critical-text); }
 .notice-warning { background: var(--warning-wash); border-color: #f6dd9a; }
@@ -255,7 +277,7 @@ details.table-view .table-wrap { margin-top: 8px; max-height: 360px; overflow-y:
 
 .pos { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 18px; align-items: start; }
 .pos-products { margin-bottom: 0; }
-.pos-sale { position: sticky; top: 16px; margin-bottom: 0; }
+.pos-sale { position: sticky; top: calc(var(--header-height) + 16px); margin-bottom: 0; }
 .pos-sale h2 { font-size: 17.5px; margin: 0 0 14px; }
 .pos-sale select, .pos-sale input[type="text"] { width: 100%; }
 .search input { width: 260px; max-width: 100%; }
@@ -265,7 +287,7 @@ details.table-view .table-wrap { margin-top: 8px; max-height: 360px; overflow-y:
 .pos-table .pprice { display: none; font-weight: 400; font-variant-numeric: tabular-nums; }
 .pos-bar { display: none; }
 .pos-table .qty-col { width: 1%; text-align: right; white-space: nowrap; }
-.pos-table .stock-cell .badge { margin-right: 4px; }
+.pos-table .stock-cell .flag { margin-right: 4px; }
 .pos-table tr.in-cart > * { background: var(--accent-wash); }
 .pos-table tr.over-stock input[data-qty] { background: var(--critical-wash); }
 
@@ -349,7 +371,6 @@ dialog.receipt::backdrop { background: rgba(17, 24, 39, 0.45); }
 .badge-muted .badge-icon { background: #8f8f8f; }
 .badge-member { background: #fff3c4; padding-left: 8px; }                      /* a label, not a status */
 .badge-new { background: var(--accent); color: #fff; padding-left: 8px; }
-details.sql-done { margin: 0 0 16px; }
 
 .board { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; align-items: start; margin-bottom: 18px; }
 .board-col { min-width: 0; padding: 12px; border-radius: var(--radius); background: #eceff3; }
@@ -467,6 +488,7 @@ li[data-fresh] > .inbox-item { animation: arrive-wash 3s ease-out; }
   .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 560px) {
+  :root { --header-height: 76px; }
   .wrap { padding: 0 14px; }
   .brand-sub { display: none; }
   .page-head h1 { font-size: 23px; }
@@ -481,7 +503,7 @@ li[data-fresh] > .inbox-item { animation: arrive-wash 3s ease-out; }
   .pos-table .pprice { display: block; font-size: 13.5px; }
   .pos-table .barcode { display: none; }
   .pos-table th, .pos-table td { padding-left: 6px; padding-right: 6px; }
-  .pos-table .stock-cell .badge { display: flex; width: max-content; margin: 0 0 2px auto; }
+  .pos-table .stock-cell .flag { display: flex; width: max-content; margin: 0 0 2px auto; }
   .stepper .step { width: 30px; }
   .stepper input { width: 38px; }
 }

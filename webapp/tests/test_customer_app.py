@@ -4,7 +4,7 @@ Guests can look around and fill a cart; ordering, orders and the chat need an ac
 membership is optional. These tests check each of those rules, the numbers on every screen
 against the database (worked out again here in Python from the raw rows), the order's whole
 life (placed, ready, handed over: a sale), the chat both ways, joining as a member, the
-member card's barcode, and that every screen shows its SQL."""
+member card's barcode, and that no screen shows SQL (docs/webapp-sql.md lists it)."""
 import re
 from collections import Counter, defaultdict
 from datetime import date, datetime
@@ -19,6 +19,7 @@ from werkzeug.security import check_password_hash
 import barcode
 import customer
 import customer_actions as actions
+import customer_queries as cq
 import member_queries
 import membership
 from pages import format_money
@@ -86,13 +87,6 @@ def section(html, heading_id):
     found = re.search(rf'<(section|aside)\b[^>]*aria-labelledby="{heading_id}"[^>]*>(.*?)</\1>', html, re.S)
     assert found, heading_id
     return found.group(2)
-
-
-def sql_panel(html):
-    """The titles and the SQL of the screen's "Show SQL" panel."""
-    panel = re.search(r'<section class="sql-panel".*?</section>', html, re.S).group(0)
-    return ([text(t) for t in re.findall(r"<h3>(.*?)</h3>", panel, re.S)],
-            [unescape(s) for s in re.findall(r"<pre><code>(.*?)</code></pre>", panel, re.S)])
 
 
 def receipt_ids(html):
@@ -294,9 +288,9 @@ def test_shop_search_wildcards_are_plain_characters(client, q):
     assert "Nothing matches" in text(html)
 
 
-def test_shop_search_sql_escapes_the_wildcards(client):
-    html = page(client, "/app/shop?q=100%25_x")
-    assert "LIKE &#39;%100\\\\%\\\\_x%&#39;" in html  # LIKE '%100\%\_x%' (the backslash doubled inside quotes)
+def test_shop_search_sql_escapes_the_wildcards(client, conn):
+    assert "LIKE '%100\\\\%\\\\_x%'" in cq.products(conn, 1, TODAY, q="100%_x")["sql"]  # the backslash doubled inside quotes
+    assert shop_names(page(client, "/app/shop?q=100%25_x")) == []
 
 
 def test_shop_odd_addresses(client):
@@ -304,7 +298,7 @@ def test_shop_odd_addresses(client):
     assert len(shop_names(page(client, "/app/shop?category=abc&price=7&sort=nope"))) == 60  # ignored
     html = page(client, "/app/shop?q=" + "a" * 500)
     assert re.search(r'<input[^>]*name="q"[^>]*value="(a*)"', html).group(1) == "a" * 100
-    assert "LIKE &#39;%" + "a" * 100 + "%&#39;" in html                 # and the search uses those 100
+    assert shop_names(html) == []                                       # and the search uses those 100
 
 
 def test_product_page_shows_the_stock_at_every_store(client, conn):
@@ -349,9 +343,6 @@ def test_sign_up_makes_an_account_and_logs_in(client, conn, reset_db):
     assert check_password_hash(account["password_hash"], "a good password")
     html = page(client, "/app/cart")
     assert "Welcome to QuickMart, Lin Mei-Ling." in text(html)
-    titles, sqls = sql_panel(html)
-    assert titles[0] == "Creating your account"
-    assert "INSERT INTO Customer" in sqls[0] and "(the password hash, not shown)" in sqls[0]
     assert "scrypt:" not in html
     # Logging out and in again works with the new password.
     post(client, "/app/sign-out")
@@ -508,10 +499,6 @@ def test_a_member_orders_for_pickup(client, conn, reset_db):
     assert f"Total, 3 items {format_money(paid)}" in text(html)
     assert f"Member prices saved you {format_money(shelf - paid)}" in text(html)
     assert "Order placed: the store is packing it" in text(html) and "Cancel order" in text(html)
-    titles, sqls = sql_panel(html)
-    assert titles[0] == "Placing your order"
-    assert sqls[0].startswith("START TRANSACTION;") and sqls[0].rstrip().endswith("COMMIT;")
-    assert "FOR UPDATE OF ss" in sqls[0] and sqls[0].count("UPDATE Store_Stock") == 2
     assert "Your cart is empty." in text(page(client, "/app/cart"))
 
 
@@ -626,7 +613,6 @@ def test_a_customer_cancels_an_order_before_it_is_packed(client, conn, reset_db)
     html = page(client, "/app/orders/3")
     assert "Order 3 is cancelled." in text(html) and "Its items went back on the shelf" in text(html)
     assert "Cancel order" not in text(html)
-    assert sql_panel(html)[0][0] == "Cancelling your order"
     post(client, "/app/orders/3/cancel")                       # again: nothing changes
     assert "Order 3 is already cancelled." in text(page(client, "/app/orders/3"))
     assert stock(conn, 1, items[0]["product_id"]) == before[items[0]["product_id"]] + items[0]["quantity"]
@@ -668,7 +654,6 @@ def test_staff_mark_ready_then_hand_over_makes_a_sale(client, conn, reset_db):
     assert saved["status"] == "Ready" and saved["ready_at"].date() == TODAY
     html = page(staff, "/online-orders")
     assert "Order 4 is ready." in text(html) and board_columns(html)["ready"] == [2, 4]
-    assert "Marking the order ready" in text(html)               # the SQL of what was just done
     assert "On its way to you" in text(page(client, "/app/orders/4"))
 
     elsewhere = one(conn, "SELECT employee_id FROM Employee WHERE store_id <> 3 ORDER BY employee_id LIMIT 1")["employee_id"]
@@ -734,15 +719,14 @@ def test_live_requests_use_nothing_up(client, conn, reset_db):
     log_in(client, SHIH)
     post(client, "/app/orders/3/cancel")
     live = page(client, "/app/orders/3", headers={"X-Live": "1"})
-    assert "Order 3 is cancelled." not in text(live) and "Cancelling your order" not in live
-    html = page(client, "/app/orders/3")                       # the next real visit still gets both
-    assert "Order 3 is cancelled." in text(html) and sql_panel(html)[0][0] == "Cancelling your order"
+    assert "Order 3 is cancelled." not in text(live)
+    html = page(client, "/app/orders/3")                       # the next real visit still gets the message
+    assert "Order 3 is cancelled." in text(html)
 
     client.post("/online-orders/4/ready")
     live = page(client, "/online-orders", headers={"X-Live": "1"})
-    assert "Order 4 is ready." not in text(live) and "Marking the order ready" not in live
-    html = page(client, "/online-orders")
-    assert "Order 4 is ready." in text(html) and "Marking the order ready" in html
+    assert "Order 4 is ready." not in text(live)
+    assert "Order 4 is ready." in text(page(client, "/online-orders"))
 
 
 def test_a_live_request_after_logging_out_stops(client):
@@ -767,8 +751,7 @@ def test_chat_both_ways(client, conn, reset_db):
     assert post(client, "/app/chat", {"body": "  Is the Fengjia store open on Sunday?  "}).headers["Location"] == "/app/chat"
     sent = one(conn, "SELECT * FROM Chat_Message WHERE customer_id = 101 ORDER BY message_id DESC LIMIT 1")
     assert sent["body"] == "Is the Fengjia store open on Sunday?" and sent["employee_id"] is None
-    html = page(client, "/app/chat")
-    assert sql_panel(html)[0][0] == "Sending your message"
+    assert "Is the Fengjia store open on Sunday?" in text(page(client, "/app/chat"))
 
     staff = client.application.test_client()
     inbox = page(staff, "/customer-service")
@@ -776,7 +759,7 @@ def test_chat_both_ways(client, conn, reset_db):
     assert first.startswith("Kao Ting-Yu") and first.endswith("Waiting for a reply 2 new")
     thread = page(staff, "/customer-service?customer_id=101")
     assert one(conn, "SELECT COUNT(*) AS n FROM Chat_Message WHERE customer_id = 101 AND read_at IS NULL")["n"] == 0
-    assert "Show SQL that marks the messages read" in thread and "UPDATE Chat_Message" in thread
+    assert "Is the Fengjia store open on Sunday?" in text(thread)
     employee = one(conn, "SELECT employee_id, name, store_id FROM Employee WHERE store_id = 3 ORDER BY employee_id LIMIT 1")
     response = staff.post("/customer-service/101", data={"employee_id": employee["employee_id"], "body": "Yes, 24 hours."})
     assert response.headers["Location"] == f"/customer-service?customer_id=101&as={employee['employee_id']}#reply"
@@ -795,7 +778,7 @@ def test_chat_from_the_page_script_answers_json(client, conn, reset_db):
     answer = post(client, "/app/chat", {"body": "Hello"}, script=True)
     assert answer.status_code == 200 and answer.get_json()["ok"] is True
     assert one(conn, "SELECT body FROM Chat_Message WHERE message_id = %s", (answer.get_json()["message_id"],))["body"] == "Hello"
-    assert sql_panel(page(client, "/app/chat"))[0][0] == "Sending your message"  # shown when the page reloads its messages
+    assert "Hello" in text(page(client, "/app/chat"))                 # there when the page reloads its messages
     for body, error in [("   ", "Write a message first."), ("x" * 1001, "Keep a message under 1,000 characters.")]:
         answer = post(client, "/app/chat", {"body": body}, script=True)
         assert answer.status_code == 400 and answer.get_json() == {"ok": False, "error": error}
@@ -839,7 +822,6 @@ def test_joining_makes_a_member_card(client, conn, reset_db):
     assert (account["name"], account["phone"]) == ("Kao Ting-Yu", "0912345678") and account["joined_at"].date() == TODAY
     html = page(client, "/app/card")
     assert "Welcome! You're a QuickMart member now." in text(html)
-    assert sql_panel(html)[0][0] == "Joining: a new member card for your account"
     assert barcode.member_number(account["member_id"]) in html and "0 points" in text(html)
     # Member prices and free delivery right away.
     sums = text(page(client, "/app/cart"))
@@ -1108,31 +1090,42 @@ def test_staff_checkout_knows_every_card_number(client, conn):
     assert all(card == f"QM{int(i):06d}" for i, card in options)
 
 
-# ---------------------------------------------------------------- Show SQL, escaping, errors, files
+# ---------------------------------------------------------------- no SQL on the screens, escaping, errors, files
 
 @pytest.mark.parametrize("path, who", [("/app/", LIU), ("/app/shop?q=tea", None), ("/app/shop/1", None),
                                        ("/app/cart", None), ("/app/orders", CHIU), ("/app/orders/4", CHIU),
                                        ("/app/chat", CHIU), ("/app/card", LIU), ("/app/receipts", LIU),
                                        ("/app/receipts/3289", LIU), ("/app/insights", LIU), ("/app/stores", LIU),
                                        ("/app/sign-in", None)])
-def test_every_screen_shows_its_sql(client, conn, path, who):
+def test_no_screen_shows_sql(client, path, who):
+    """The SQL of every screen is in docs/webapp-sql.md (sql_doc.py), not on the screen."""
     if who:
         log_in(client, who)
-        page(client, "/app/")                                  # use up the welcome message and its SQL
     html = page(client, path)
-    titles, sqls = sql_panel(html)
-    assert len(titles) == len(sqls) >= 1
-    for sql in sqls:
-        assert sql.lstrip().startswith(("SELECT", "WITH", "(SELECT", "UPDATE")), sql[:40]
-        assert "%(" not in sql and "%s" not in sql             # every value filled in, as MySQL ran it
-    if who:                                                    # the account's own rows, by its id
-        customer_id = one(conn, "SELECT customer_id FROM Customer WHERE email = %s", (who,))["customer_id"]
-        assert any(f"customer_id = {customer_id}" in sql for sql in sqls)
+    for sql_word in ("Show SQL", "sql-panel", "<pre><code>", "SELECT ", "START TRANSACTION"):
+        assert sql_word not in html, sql_word
+    assert '<footer class="site-foot">' in html and "Photos from Pixabay" in html
+
+
+def test_actions_return_their_whole_transaction(conn, reset_db):
+    """What sql_doc.py writes into docs/webapp-sql.md for a button: the whole transaction,
+    every value filled in, and never a password hash."""
+    now = datetime(2026, 11, 30, 12, 0)
+    created = actions.create_account(conn, "Lin Mei-Ling", "lin.meiling@example.com", "scrypt:a-made-up-hash", now)
+    assert "INSERT INTO Customer" in created["sql"] and "(the password hash, not shown)" in created["sql"]
+    assert "scrypt:" not in created["sql"]
+    first, second = in_stock_products(conn, 1)
+    placed = actions.place_order(conn, created["customer_id"], 1, "Pickup", "", "LINE Pay",
+                                 {first["product_id"]: 2, second["product_id"]: 1}, now)
+    sql = placed["sql"]
+    assert sql.startswith("START TRANSACTION;") and sql.rstrip().endswith("COMMIT;")
+    assert "FOR UPDATE OF ss" in sql and sql.count("UPDATE Store_Stock") == 2
+    assert "%(" not in sql and "%s" not in sql
 
 
 def test_password_hashes_never_reach_a_page(client):
     wrong = log_in(client, LIU, "wrong password").get_data(as_text=True)
-    assert "Find the account with this email" in wrong          # the lookup ran and found the account
+    assert "That email and password don't match an account." in unescape(wrong)
     log_in(client)
     for html in [wrong, page(client, "/app/"), page(client, "/app/account")]:
         assert "scrypt:" not in html
