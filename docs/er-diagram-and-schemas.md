@@ -7,6 +7,12 @@ The design comes in two parts:
 - **Part 1, the stores** (the proposal): 8 entities, 11 relationships, 11 tables. Checkout, stock, suppliers and members.
 - **Part 2, the customer app** (stage 2, for the webpage): 3 more entities (Customer, Online_Order, Chat_Message), 7 more relationships, 4 more tables. Customers make an account, order online for pickup or delivery, and chat with the store staff.
 
+The full diagram shows both parts together. Part 2's entities and relationships are drawn in blue.
+
+![ER diagram, both parts: 11 entities, 18 relationships, 15 tables](er-diagram-full.png)
+
+The same design, one part at a time:
+
 ![ER diagram, part 1: the stores](er-diagram.png)
 
 ![ER diagram, part 2: the customer app](er-diagram-customer-app.png)

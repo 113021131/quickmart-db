@@ -4,7 +4,7 @@ Final project for **Introduction to Database Systems** (Asia University, fall 20
 
 QuickMart is the database behind a convenience store chain like 7-Eleven or FamilyMart. It records every checkout, each store's stock, deliveries from suppliers, and loyalty members. Customers can also shop in the QuickMart app: order for pickup or delivery, chat with the store, and join as a member. The database runs on **MySQL 8.0** and has 15 tables. It comes with 2 months of made-up sample data from 5 stores in Taichung.
 
-![ER diagram](docs/er-diagram.png)
+![ER diagram: 11 entities, 18 relationships, 15 tables](docs/er-diagram-full.png)
 
 ## Deadlines
 
@@ -44,7 +44,7 @@ You should then have 5 stores, 60 products, 3,294 sales and 6,240 sale items, pl
 | 2. The customer app | Entities | Customer (an app account), Online_Order, Chat_Message |
 | | Many-to-many relationships | Online_Order_Item (Online_Order–Product) |
 
-Part 1 is the proposal's design. Part 2 was added in stage 2 for the customer app; its ER diagram is [docs/er-diagram-customer-app.png](docs/er-diagram-customer-app.png). Full details are in [docs/er-diagram-and-schemas.md](docs/er-diagram-and-schemas.md).
+The diagram at the top shows both parts together; the customer-app part is drawn in blue. Part 1 is the proposal's design ([docs/er-diagram.png](docs/er-diagram.png)). Part 2 was added in stage 2 for the customer app ([docs/er-diagram-customer-app.png](docs/er-diagram-customer-app.png)). Full details are in [docs/er-diagram-and-schemas.md](docs/er-diagram-and-schemas.md).
 
 ## The 8 queries
 
