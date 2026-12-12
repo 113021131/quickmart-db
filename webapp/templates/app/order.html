@@ -19,10 +19,10 @@
     <ol class="steps">
       <li class="step is-done"><span class="step-mark">{{ icon("check") }}</span>
         <span class="step-text">Placed<time datetime="{{ o.placed_at.isoformat() }}">{{ o.placed_at|when }}</time></span></li>
-      <li class="step{% if o.ready_at %} is-done{% else %} is-current{% endif %}"><span class="step-mark">{% if o.ready_at %}{{ icon("check") }}{% else %}2{% endif %}</span>
+      <li class="step{% if o.ready_at %} is-done{% else %} is-current{% endif %}"{% if o.ready_at %} data-announce-key="step-packed"{% endif %}><span class="step-mark">{% if o.ready_at %}{{ icon("check") }}{% else %}2{% endif %}</span>
         <span class="step-text">{{ "Packed and on its way" if delivery else "Packed and ready for pickup" }}
           {%- if o.ready_at %}<time datetime="{{ o.ready_at.isoformat() }}">{{ o.ready_at|when }}</time>{% else %}<span class="step-sub">{{ o.store_name|store_short }} is packing it now</span>{% endif %}</span></li>
-      <li class="step{% if o.status == 'Completed' %} is-done{% elif o.ready_at %} is-current{% endif %}"><span class="step-mark">{% if o.status == "Completed" %}{{ icon("check") }}{% else %}3{% endif %}</span>
+      <li class="step{% if o.status == 'Completed' %} is-done{% elif o.ready_at %} is-current{% endif %}"{% if o.status == 'Completed' %} data-announce-key="step-completed"{% endif %}><span class="step-mark">{% if o.status == "Completed" %}{{ icon("check") }}{% else %}3{% endif %}</span>
         <span class="step-text">{{ "Delivered" if delivery else "Picked up" }}
           {%- if o.completed_at %}<time datetime="{{ o.completed_at.isoformat() }}">{{ o.completed_at|when }}</time>{% endif %}</span></li>
     </ol>

@@ -22,7 +22,7 @@ from decimal import Decimal
 from functools import wraps
 from itertools import groupby
 
-from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
+from flask import Blueprint, abort, flash, g, redirect, render_template, request, session, url_for
 
 import customer_actions as actions
 import member_queries as mq
@@ -65,6 +65,7 @@ def membership():
             error = e
         else:
             flash("Welcome! You're a QuickMart member now. Member prices are on, and here's your card.")
+            session["new_card"] = True  # the card slides in, this one time
             return redirect(url_for("member.card"))
     card = mq.member_card(conn, g.customer["member_id"]) if g.customer and g.customer["member_id"] else None
     return render_template("app/membership.html", phone=phone, error=error,
@@ -79,7 +80,7 @@ def card():
     this_month, last_month = month_totals(month_query["rows"], today)
     recent = mq.receipts(conn, member_id, limit=5)
     number = member_number(member_id)
-    return render_template("app/card.html", number=number, barcode=code128(number),
+    return render_template("app/card.html", number=number, barcode=code128(number), is_new=session.pop("new_card", False),
                            this_month=this_month, last_month=last_month, recent=recent)
 
 

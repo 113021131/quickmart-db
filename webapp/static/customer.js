@@ -71,6 +71,16 @@
     for (const number of document.querySelectorAll("[data-cart-number]")) number.textContent = count;
   }
 
+  // A small bump of the number on the cart icon, to show where the product went.
+  const noMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  function bumpCartCount() {
+    if (noMotion.matches) return;
+    for (const badge of document.querySelectorAll("[data-cart-count]")) {
+      for (const running of badge.getAnimations()) running.cancel();  // quick presses: start again
+      badge.animate({ transform: ["scale(1)", "scale(1.3)", "scale(1)"] }, { duration: 200, easing: "ease-out" });
+    }
+  }
+
   // ---------------------------------------------------------------- add to cart
 
   const CHECK = '<path d="m5 12.5 4.5 4.5L19 7.5"/>';
@@ -94,6 +104,7 @@
         return;
       }
       setCartCount(answer.count);
+      bumpCartCount();
       if (button) showAdded(button);
       // On a product's own page: "In your cart: 3".
       if (form.closest(".product-page")) {

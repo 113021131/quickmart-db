@@ -12,7 +12,8 @@
      button, it moves to the same link or button in the new version.
    - New things are read out: an element with data-announce-key that wasn't there before
      puts its data-announce text in the page's role="status" element, and is marked
-     data-fresh for a moment, so the CSS can highlight it.
+     data-fresh for a moment, so the CSS can highlight it. Without a data-announce text it
+     is only marked (the steps of an order, whose new status is already read out).
    - data-scroll-end marks a conversation: it opens at the newest message and follows new
      ones, unless you scrolled up to read older ones.
    - It asks only while the page is on screen, less often after an error, and stops when

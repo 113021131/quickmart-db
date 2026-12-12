@@ -485,6 +485,12 @@ dialog.receipt {
 }
 dialog.receipt[open] { display: flex; flex-direction: column; }
 dialog.receipt::backdrop { background: rgba(17, 24, 39, 0.45); }
+/* It opens softly, and closes at once: the next customer is waiting. */
+dialog.receipt[open], dialog.receipt[open]::backdrop { transition: opacity 0.2s var(--ease-out), transform 0.2s var(--ease-out); }
+@starting-style {
+  dialog.receipt[open] { opacity: 0; transform: scale(0.97); }
+  dialog.receipt[open]::backdrop { opacity: 0; }
+}
 .receipt-body { padding: 20px 22px 8px; overflow-y: auto; }
 .receipt-head { display: flex; align-items: center; gap: 10px; }
 .receipt-head h2 { margin: 0; font-size: 20px; }
@@ -691,7 +697,7 @@ li[data-fresh] > .inbox-item { animation: arrive-wash 3s ease-out; }
   .stepper input { width: 38px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  * { transition: none !important; }
+  *, ::backdrop { transition: none !important; }
   .btn:active:not(:disabled) { transform: none; }
   .order-card[data-fresh], .msg[data-fresh] .msg-body, li[data-fresh] > .inbox-item { animation: none; }
 }

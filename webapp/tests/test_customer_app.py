@@ -701,7 +701,10 @@ def test_staff_mark_ready_then_hand_over_makes_a_sale(client, conn, reset_db):
     assert saved["status"] == "Ready" and saved["ready_at"].date() == TODAY
     html = page(staff, "/online-orders")
     assert f"Order {order_id} is ready." in text(html) and board_columns(html)["ready"] == [order_id]
-    assert "On its way to you" in text(page(client, f"/app/orders/{order_id}"))
+    html = page(client, f"/app/orders/{order_id}")
+    assert "On its way to you" in text(html)
+    # Each step that gets done has a key, so live.js marks it as new and it animates.
+    assert re.findall(r'data-announce-key="(step-\w+)"', html) == ["step-packed"]
 
     elsewhere = one(conn, "SELECT employee_id FROM Employee WHERE store_id <> 3 ORDER BY employee_id LIMIT 1")["employee_id"]
     staff.post(f"/online-orders/{order_id}/hand-over", data={"employee_id": elsewhere})
@@ -727,7 +730,9 @@ def test_staff_mark_ready_then_hand_over_makes_a_sale(client, conn, reset_db):
 
     total = sum(i["quantity"] * i["unit_price"] for i in items)
     assert int(re.search(r'class="mcard-points-value">(\d+)<', page(client, "/app/")).group(1)) == card_before + points(total)
-    assert "Delivered" in text(page(client, f"/app/orders/{order_id}"))
+    html = page(client, f"/app/orders/{order_id}")
+    assert "Delivered" in text(html)
+    assert re.findall(r'data-announce-key="(step-\w+)"', html) == ["step-packed", "step-completed"]
     count = sum(i["quantity"] for i in items)
     assert f"Total, {count} items {format_money(total)}" in text(page(client, f"/app/receipts/{sale['sale_id']}"))
     assert sale["sale_id"] in receipt_ids(page(client, "/app/receipts"))
@@ -884,6 +889,8 @@ def test_joining_makes_a_member_card(client, conn, reset_db):
     html = page(client, "/app/card")
     assert "Welcome! You're a QuickMart member now." in text(html)
     assert barcode.member_number(account["member_id"]) in html and "0 points" in text(html)
+    assert 'class="mcard is-new"' in html                      # the new card slides in, only this time
+    assert 'class="mcard"' in page(client, "/app/card")
     # Member prices and free delivery right away.
     sums = text(page(client, "/app/cart"))
     assert f"{format_money(member_price(product['unit_price']))} each, member price" in sums

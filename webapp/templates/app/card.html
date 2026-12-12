@@ -8,7 +8,7 @@
 
 <div class="card-page">
   <div class="card-col">
-    <section class="mcard" aria-label="Your member card">
+    <section class="mcard{% if is_new %} is-new{% endif %}" aria-label="Your member card">
       {{ card_face(g.member, number=False) }}
       <div class="mcard-scan">
         {#- 2 screen pixels per bar module, so every bar has a crisp edge. #}
