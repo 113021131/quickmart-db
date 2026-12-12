@@ -33,8 +33,6 @@
     {%- elif o.status == "Completed" %}
     <p class="tracker-note">{{ "Delivered" if delivery else "Handed over" }} by {{ o.handed_over_by }}.
       {%- if g.customer.member_id %} <a href="{{ url_for('member.receipt', sale_id=o.sale_id) }}">See the receipt</a>, {{ points|num }} {{ "point" if points == 1 else "points" }} earned.{% endif %}</p>
-    {%- else %}
-    <p class="tracker-note">This page updates by itself when the store marks your order ready.</p>
     {%- endif %}
     {%- endif %}
 

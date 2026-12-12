@@ -14,7 +14,7 @@ Cart        /app/cart                       everyone; logging in keeps the cart
 Check out   /app/checkout                   logged in
 Orders      /app/orders, /app/orders/<id>   logged in, own orders only
 Chat        /app/chat                       logged in, own conversation only
-Account     /app/account                    everyone (log in or sign up), or your account
+Account     /app/account                    logged in (a guest goes to Log in)
 Log in      /app/sign-in, Sign up /app/sign-up
 
 The screens run the queries in customer_queries.py; every change is one transaction in
@@ -522,6 +522,8 @@ def chat():
 
 @bp.get("/account")
 def account():
+    if g.customer is None:
+        return redirect(url_for("customer.sign_in"))
     return render_template("app/account.html")
 
 

@@ -1,10 +1,10 @@
 {% extends "app/base.html" %}
 {% from "app/_fields.html" import password_field %}
+{% from "app/_ui.html" import icon %}
 {% block title %}Log in{% endblock %}
 {% block content %}
-<div class="auth">
-  <h1>Log in</h1>
-
+<section class="auth" aria-labelledby="auth-title">
+  <h1 id="auth-title">Log in</h1>
   <form class="auth-form" method="post" action="{{ url_for('customer.sign_in') }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     {%- if next_page %}<input type="hidden" name="next" value="{{ next_page }}">{% endif %}
@@ -20,12 +20,15 @@
     </div>
     <button type="submit" class="btn btn-primary btn-block">Log in</button>
   </form>
-  <p class="auth-switch">New to QuickMart? <a href="{{ url_for('customer.sign_up', next=next_page or None) }}">Create an account</a></p>
+  <p class="auth-or"><span>New to QuickMart?</span></p>
+  <a class="btn btn-quiet btn-block" href="{{ url_for('customer.sign_up', next=next_page or None) }}">Create an account</a>
+</section>
 
-  <section class="block demo" aria-labelledby="demo-title">
-    <h2 id="demo-title">Demo accounts</h2>
+<section class="demo" aria-labelledby="demo-title">
+  <details>
+    <summary><h2 id="demo-title">Demo accounts</h2>{{ icon("down") }}</summary>
     <p class="block-sub">Every sample customer has an account, and they all have the password <strong>{{ demo_password }}</strong>.</p>
-    <ul class="list">
+    <ul class="list demo-list">
       {%- for d in demos %}
       <li class="list-row">
         <span class="row-main">
@@ -39,6 +42,6 @@
       <li class="list-empty">There are no accounts in the database. Load seed.sql first.</li>
       {%- endfor %}
     </ul>
-  </section>
-</div>
+  </details>
+</section>
 {% endblock %}

@@ -3,10 +3,8 @@
 {% block title %}Create an account{% endblock %}
 {% block content %}
 {%- set field = error.field if error else None %}
-<div class="auth">
-  <h1>Create an account</h1>
-  <p class="screen-sub">It's free, and you need one to order and to chat with us. Membership is extra and optional: you can join any time.</p>
-
+<section class="auth" aria-labelledby="auth-title">
+  <h1 id="auth-title">Create an account</h1>
   <form class="auth-form" method="post" action="{{ url_for('customer.sign_up') }}" novalidate>
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     {%- if next_page %}<input type="hidden" name="next" value="{{ next_page }}">{% endif %}
@@ -32,6 +30,7 @@
     </div>
     <button type="submit" class="btn btn-primary btn-block">Create account</button>
   </form>
-  <p class="auth-switch">Already have an account? <a href="{{ url_for('customer.sign_in', next=next_page or None) }}">Log in</a></p>
-</div>
+  <p class="auth-or"><span>Already have an account?</span></p>
+  <a class="btn btn-quiet btn-block" href="{{ url_for('customer.sign_in', next=next_page or None) }}">Log in</a>
+</section>
 {% endblock %}

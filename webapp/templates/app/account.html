@@ -3,7 +3,6 @@
 {% block title %}Account{% endblock %}
 {% block content %}
 {%- set c = g.customer %}
-{%- if c %}
 <header class="screen-head">
   <h1>{{ c.name }}</h1>
   <p class="screen-sub">{{ c.email }}</p>
@@ -40,24 +39,4 @@
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
   <button type="submit" class="btn btn-quiet btn-block">Log out</button>
 </form>
-{%- else %}
-<header class="screen-head">
-  <h1>Your account</h1>
-  <p class="screen-sub">Look around as a guest. To order, follow your orders and chat with us, log in or create a free account.</p>
-</header>
-<div class="account-actions">
-  <a class="btn btn-primary" href="{{ url_for('customer.sign_in') }}">Log in</a>
-  <a class="btn btn-quiet" href="{{ url_for('customer.sign_up') }}">Create an account</a>
-</div>
-
-<section class="block" aria-labelledby="guest-title">
-  <h2 id="guest-title">What you can do</h2>
-  <dl class="list stats can-do">
-    <div class="list-row"><dt>Browse products, prices and stock at every store</dt><dd>Everyone</dd></div>
-    <div class="list-row"><dt>Fill a cart</dt><dd>Everyone</dd></div>
-    <div class="list-row"><dt>Order for pickup or delivery, and chat with us</dt><dd>With an account</dd></div>
-    <div class="list-row"><dt>10% off, free delivery, points, member card</dt><dd>Members</dd></div>
-  </dl>
-</section>
-{%- endif %}
 {% endblock %}

@@ -17,6 +17,7 @@
 {%- set customer = g.get("customer") %}
 {%- set unread = g.get("unread", 0) %}
 {%- set member = customer and customer.member_id %}
+{%- set account_page = "customer.account" if customer else "customer.sign_in" %}
 {#- Which tab a screen belongs to. #}
 {%- set section = {
       "customer.home": "home", "customer.stores": "home",
@@ -80,7 +81,7 @@
           {%- if unread %}<span class="count">{{ unread }}<span class="visually-hidden"> new {{ "reply" if unread == 1 else "replies" }}</span></span>{% endif %}</a>
         <a class="icon-link cart-link" href="{{ url_for('customer.cart') }}"{% if section == "cart" %} aria-current="page"{% endif %}>{{ icon("cart") }}<span class="icon-link-label">Cart</span>
           <span class="count" data-cart-count{% if not cart_count() %} hidden{% endif %}><span data-cart-number>{{ cart_count() }}</span><span class="visually-hidden"> in cart</span></span></a>
-        <a class="icon-link account-link" href="{{ url_for('customer.account') }}"{% if section == "account" %} aria-current="page"{% endif %}>{{ icon("person") }}<span class="icon-link-label">{{ customer.name if customer else "Log in" }}</span></a>
+        <a class="icon-link account-link" href="{{ url_for(account_page) }}"{% if section == "account" %} aria-current="page"{% endif %}>{{ icon("person") }}<span class="icon-link-label">{{ customer.name if customer else "Log in" }}</span></a>
         {%- if not customer %}
         <a class="signup-link" href="{{ url_for('customer.sign_up') }}"{% if request.endpoint == "customer.sign_up" %} aria-current="page"{% endif %}>Sign up</a>
         {%- endif %}
@@ -90,7 +91,7 @@
   </div>
 
   {#- Where the prices, stock and pickup are from, on every screen, with a way to change it. #}
-  {%- if store %}
+  {%- if store and request.endpoint not in ("customer.sign_in", "customer.sign_up") %}
   <div class="servicebar">
     <div class="wrap servicebar-row">
       <span class="service-mode">{{ icon("bag") }}Pickup or delivery</span>
@@ -132,7 +133,7 @@
           <li><a href="{{ url_for('member.card') if member else url_for('member.membership') }}">{{ "Member card" if member else "Membership" }}</a></li>
           <li><a href="{{ url_for('customer.chat') }}">Chat with us</a></li>
           <li><a href="{{ url_for('customer.cart') }}">Cart</a></li>
-          <li><a href="{{ url_for('customer.account') }}">{{ "Account" if customer else "Log in or sign up" }}</a></li>
+          <li><a href="{{ url_for(account_page) }}">{{ "Account" if customer else "Log in or sign up" }}</a></li>
         </ul>
       </nav>
       {%- if g.get("stores") %}
@@ -164,7 +165,7 @@
             ("customer.shop", "Shop", "bag", "shop"),
             ("member.card" if member else "member.membership", "Card" if member else "Join", "barcode", "card"),
             ("customer.orders", "Orders", "box", "orders"),
-            ("customer.account", "Account", "person", "account")] %}
+            (account_page, "Account", "person", "account")] %}
       <li{% if name == "card" %} class="tab-card"{% endif %}>
         <a href="{{ url_for(endpoint) }}"
            {%- if request.endpoint == endpoint %} aria-current="page"{% elif section == name %} aria-current="true"{% endif %}>

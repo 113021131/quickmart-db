@@ -351,7 +351,6 @@ select { padding-right: 36px; -webkit-appearance: none; appearance: none; cursor
 .stats dd { margin: 0; font-weight: 700; text-align: right; }
 .stats .list-row { min-height: 52px; }
 .stats-total dt, .stats-total dd { font-weight: 800; }
-.can-do dd { flex: none; color: var(--ink-2); font-weight: 700; font-size: 14px; }
 
 /* three figures in a row: a long amount makes its column wider instead of overflowing */
 .figures { display: grid; grid-template-columns: repeat(3, minmax(min-content, 1fr)); gap: 1px; margin: 12px 0 0; border: 1px solid var(--line); border-radius: var(--radius); background: var(--line); overflow: hidden; }
@@ -992,15 +991,22 @@ fieldset[aria-invalid="true"] .choice-body { border-color: var(--critical); }
 
 /* ---------------------------------------------------------------- account, log in, sign up */
 
-.auth { max-width: 440px; margin: 0 auto; padding-top: 8px; }
-.auth h1 { margin: 0; font-size: 28px; font-weight: 800; }
-.auth .screen-sub { font-size: 16px; }
-.auth-form { margin-top: 24px; }
-.auth-form .btn-block { margin-top: 4px; }
-.auth-switch { margin-top: 16px; text-align: center; }
-.demo { margin-top: 40px; }
+/* Log in and Sign up: the form on a white card. */
+.auth { max-width: 460px; margin: 0 auto; padding: 28px 20px; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); box-shadow: var(--shadow-card); }
+.auth h1 { margin: 0 0 20px; font-size: 28px; font-weight: 800; line-height: 1.2; letter-spacing: -0.01em; }
+.auth-form .btn-block { margin-top: 8px; }
+.auth-or { display: flex; align-items: center; gap: 12px; margin: 24px 0 12px; color: var(--ink-2); font-size: 14px; }
+.auth-or::before, .auth-or::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+
+.demo { margin: 20px 0 0; }
+.demo summary { display: flex; align-items: center; justify-content: center; gap: 4px; width: max-content; min-height: 44px; margin: 0 auto; padding: 0 12px; border-radius: 10px; color: var(--ink-2); cursor: pointer; list-style: none; }
+.demo summary::-webkit-details-marker { display: none; }
+.demo summary:hover { color: var(--ink); }
+.demo summary h2 { margin: 0; font-size: 14px; font-weight: 700; }
+.demo summary .icon { width: 16px; height: 16px; transition: transform 200ms var(--ease-out); }
+.demo details[open] > summary .icon { transform: rotate(180deg); }
+.demo .block-sub { text-align: center; }
 .demo .row-sub { overflow-wrap: anywhere; }
-.account-actions { display: grid; gap: 8px; max-width: 440px; margin-bottom: 32px; }
 .sign-out { max-width: 440px; margin: 8px auto 0; }
 
 /* ---------------------------------------------------------------- bars (Your shopping) */
@@ -1114,7 +1120,8 @@ details[open] > summary .when-closed { display: none; }
 @media (min-width: 600px) {
   :root { --gutter: 24px; }
   .products { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
-  .account-actions { grid-template-columns: 1fr 1fr; }
+  .demo-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; padding: 0; border: 0; background: none; box-shadow: none; }
+  .demo-list .list-row { flex-direction: column; align-items: flex-start; padding: 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow-card); }
   .service-mode { display: inline-flex; }
   .service-store a { margin-left: 4px; }
 
@@ -1243,6 +1250,9 @@ details[open] > summary .when-closed { display: none; }
 
   .order-page { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 32px; }
 
+  .auth { margin-top: 24px; padding: 40px; }
+  .auth h1 { margin-bottom: 24px; font-size: 32px; }
+
   .membership { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 32px; align-items: start; }
   .join-panel { position: sticky; top: calc(var(--head-height) + 20px); }
 
@@ -1303,7 +1313,7 @@ details[open] > summary .when-closed { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .filters > summary .icon, .art svg, .catmenu-panel, .catmenu > summary .icon-down, .hero-dots button::before, .toast { transition: none; }
+  .filters > summary .icon, .art svg, .catmenu-panel, .catmenu > summary .icon-down, .hero-dots button::before, .toast, .demo summary .icon { transition: none; }
   [data-fresh] > .row-link, .status-now[data-fresh], .msg[data-fresh] .msg-body, .mcard.is-new,
   .step[data-fresh] .step-mark, .step[data-fresh] .step-mark .icon, .step[data-fresh]:not(:last-child)::after { animation: none; }
 }

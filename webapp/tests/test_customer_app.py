@@ -35,7 +35,7 @@ CHIU = "chiu.weiting@example.com"       # customer 17, member 17: orders 4 (a de
 # so a test that needs another open order places it through the app (place_order below).
 
 GUEST_SCREENS = ["/app/", "/app/shop", "/app/shop?q=tea", "/app/shop?category=3", "/app/shop/1", "/app/stores",
-                 "/app/cart", "/app/account", "/app/membership", "/app/sign-in", "/app/sign-up"]
+                 "/app/cart", "/app/membership", "/app/sign-in", "/app/sign-up"]
 ACCOUNT_SCREENS = ["/app/checkout", "/app/orders", "/app/orders/3", "/app/chat",
                    "/app/card", "/app/receipts", "/app/receipts/3289", "/app/insights"]
 
@@ -158,7 +158,14 @@ def place_order(client, conn, email, store_id, fulfilment="Pickup", address="", 
 def test_guests_can_look_around(client, path):
     html = page(client, path)
     assert 'class="topbar"' in html and 'class="tabbar"' in html
-    assert re.search(r'<a class="icon-link account-link" href="/app/account"[^>]*>.*?Log in</span></a>', html, re.S)
+    assert re.search(r'<a class="icon-link account-link" href="/app/sign-in"[^>]*>.*?Log in</span></a>', html, re.S)
+
+
+def test_account_is_the_log_in_form_for_a_guest(client):
+    assert client.get("/app/account").headers["Location"] == "/app/sign-in"
+    log_in(client)
+    html = page(client, "/app/account")
+    assert NAME in text(html) and re.search(r'<a class="icon-link account-link" href="/app/account"', html)
 
 
 @pytest.mark.parametrize("path", ACCOUNT_SCREENS)

@@ -122,8 +122,8 @@ QuickMart's shop for customers, at <http://127.0.0.1:5000/app>. On a phone it ha
 | Check out | `/app/checkout` | account | Pickup (free) or delivery (NT$60, free for members), how you'll pay (simulated: nothing is charged), the total |
 | Orders | `/app/orders`, `/app/orders/<id>` | account | Each order's progress (placed, ready, picked up or delivered) and what's in it. **Cancel order** works until the store has packed it |
 | Chat | `/app/chat` | account | Messages with the store staff; replies appear by themselves |
-| Account | `/app/account` | everyone | Log in or sign up; or your account and membership |
-| Log in, Sign up | `/app/sign-in`, `/app/sign-up` | everyone | |
+| Account | `/app/account` | account | Your account and membership; a guest goes to **Log in** |
+| Log in, Sign up | `/app/sign-in`, `/app/sign-up` | everyone | The form, with the demo accounts under **Demo accounts** |
 | Membership | `/app/membership` | everyone | What members get, and joining |
 | Card | `/app/card` | members | The barcode to scan at the counter, points per month, the latest purchases |
 | Receipts | `/app/receipts`, `/app/receipts/<id>` | members | Every purchase, at the counter and in the app, by month, with its points |
