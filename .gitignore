@@ -19,3 +19,6 @@ Thumbs.db
 # Office lock files
 ~$*
 *.tmp
+
+# Which made-up December rows database/add_december_sales.py added to your own database
+database/december_sales_added_*.json

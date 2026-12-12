@@ -22,13 +22,13 @@ QuickMart is the database behind a convenience store chain like 7-Eleven or Fami
 3. Open `database/seed.sql` and run it to load the sample data.
 4. Open `queries/queries.sql`. Click inside one query and press **Ctrl+Enter** to run just that one.
 
-You should then have 5 stores, 60 products, 3,294 sales and 6,240 sale items, plus 105 app accounts, 4 online orders and 6 chat messages. The data runs from 1 Oct to 30 Nov 2026, so in the queries "today" means 2026-11-30.
+You should then have 5 stores, 60 products, 3,297 sales and 6,246 sale items, plus 105 app accounts, 5 online orders and 6 chat messages. The data runs from 1 Oct to 30 Nov 2026, so in the queries "today" means 2026-11-30.
 
 ## What's in this repository
 
 | Folder | Contents |
 |---|---|
-| `database/` | `schema.sql` (15 tables), `seed.sql` (sample data), `generate_seed.py` (rebuilds the same seed.sql) |
+| `database/` | `schema.sql` (15 tables), `seed.sql` (sample data, 1 Oct to 30 Nov 2026), `generate_seed.py` (rebuilds the same seed.sql), `add_december_sales.py` (optional: made-up sales for 1 to 15 Dec, for a live demo; see [webapp/README.md](webapp/README.md#today)) |
 | `queries/` | `queries.sql`: 8 non-trivial queries (Q1–Q8). We present 3 of them |
 | `docs/` | Project plan, ER diagram and relational schemas, query explanations with sample results |
 | `llm-comparison/` | Stage 2: our queries vs the LLM's improved versions, with agree/disagree reasons |

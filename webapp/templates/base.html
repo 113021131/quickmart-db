@@ -14,28 +14,43 @@
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
   <header class="site-header">
-    <div class="wrap header-row">
-      <a class="brand" href="{{ url_for('pages.dashboard') }}">
-        {{ logo_mark() }}
-        <span class="brand-name">Quick<span>Mart</span></span>
-        <span class="brand-sub">Sales &amp; stock</span>
-      </a>
-      <p class="today" title="Set by APP_TODAY in webapp/.env">Today <strong>{{ today_label }}</strong></p>
+    <div class="sign">
+      <div class="header-row">
+        <a class="brand" href="{{ url_for('pages.dashboard') }}">
+          <span class="brand-plate">{{ logo_mark() }}<span class="brand-name">Quick<span>Mart</span></span></span>
+          <span class="brand-sub">Staff</span>
+        </a>
+        <p class="today"{% if today_fixed %} title="APP_TODAY in .env pins today to this day: sales and orders made in the app are saved on it."{% endif %}>Today <strong>{{ today_label }}</strong></p>
+      </div>
     </div>
-    <nav class="wrap tabs" aria-label="Pages">
-      {% for endpoint, label in nav %}
-      <a href="{{ url_for(endpoint) }}"{% if request.endpoint == endpoint %} aria-current="page"{% endif %}>{{ label }}</a>
-      {% endfor %}
-    </nav>
   </header>
 
-  <main id="main" class="wrap">
-    {% block content %}{% endblock %}
-  </main>
+  <div class="shell">
+    {#- The pages, in a sidebar on the left (a row under the header on small screens). #}
+    <nav class="side-nav" aria-label="Pages">
+      {%- for group, links in nav %}
+      <div class="nav-group">
+        <p class="nav-group-label" aria-hidden="true">{{ group }}</p>
+        <ul aria-label="{{ group }}">
+          {%- for endpoint, label, icon in links %}
+          <li class="nav-{{ icon }}"><a href="{{ url_for(endpoint) }}"{% if request.endpoint == endpoint %} aria-current="page"{% endif %}>{{ label }}</a></li>
+          {%- endfor %}
+        </ul>
+      </div>
+      {%- endfor %}
+    </nav>
 
-  <p class="visually-hidden" role="status" data-status-line></p>
-  <footer class="wrap site-footer">
-    QuickMart · Introduction to Database Systems, Asia University · MySQL 8 · <a href="/api">JSON API</a> · <a href="{{ url_for('customer.home') }}">Customer app</a>
-  </footer>
+    <div class="shell-main">
+      <main id="main" class="wrap">
+        {% block content %}{% endblock %}
+      </main>
+
+      <p class="visually-hidden" role="status" data-status-line></p>
+      <footer class="wrap site-footer">
+        <span>QuickMart staff pages · Introduction to Database Systems, Asia University</span>
+        <a href="{{ url_for('customer.home') }}">Open the customer app</a>
+      </footer>
+    </div>
+  </div>
 </body>
 </html>

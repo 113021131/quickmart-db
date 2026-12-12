@@ -2,13 +2,15 @@
 
 Run it:          python app.py              -> http://127.0.0.1:5000
 Reset the data:  flask --app app reset-db   (reloads schema.sql + seed.sql)
+                 flask --app app reset-db --december   (and adds made-up sales for 1-15 December)
 
 pages.py holds the staff pages, service.py the staff's Online orders and Customer service,
 and customer.py + membership.py the customer app at /app (templates/ and static/). This
 file holds the JSON API under /api: every report answer includes "sql", the exact query
 MySQL ran.
-Dates are written 2026-11-30. "Today" is 2026-11-30 unless APP_TODAY in .env says otherwise.
+Dates are written 2026-11-30. "Today" is the real date, unless APP_TODAY in .env pins it to a day.
 """
+import importlib.util
 import os
 import secrets
 from datetime import date, datetime
@@ -22,7 +24,7 @@ from werkzeug.exceptions import HTTPException, NotFound
 
 import reports
 from checkout import PAYMENT_METHODS, CheckoutError, checkout
-from db import app_now, app_today, close_db, get_db, reset_database, settings
+from db import REPO_DIR, app_now, app_today, close_db, connect, get_db, reset_database, settings
 from customer import bp as customer_blueprint
 from customer import load_customer
 from membership import bp as membership_blueprint
@@ -137,6 +139,7 @@ def index():
             "GET  /api/reports/restock-alerts?store_id=&as_of=                       (Q1)",
             "GET  /api/reports/best-category-by-time?start=&end=&store_id=           (Q2)",
             "GET  /api/reports/profit-by-category?start=&end=&store_id=              (Q3)",
+            "GET  /api/reports/profit-by-product?start=&end=&store_id=               (Q3 detail)",
             "GET  /api/reports/bought-together?start=&end=&min_times=&limit=         (Q4)",
             "GET  /api/reports/supplier-performance                                  (Q5)",
             "GET  /api/reports/top-members?start=&end=&limit=                        (Q6)",
@@ -241,6 +244,12 @@ def report_profit_by_category():
     return reports.profit_by_category(get_db(), start, end, store_id=arg_int("store_id"))
 
 
+@app.get("/api/reports/profit-by-product")
+def report_profit_by_product():
+    start, end = date_range(reports.this_month)
+    return reports.profit_by_product(get_db(), start, end, store_id=arg_int("store_id"))
+
+
 @app.get("/api/reports/bought-together")
 def report_bought_together():
     start, end = date_range(reports.this_and_last_month)
@@ -277,12 +286,24 @@ def report_slow_moving_stock():
 # ---------------------------------------------------------------- command line
 
 @app.cli.command("reset-db")
+@click.option("--december", is_flag=True,
+              help="Then add the made-up sales for 1-15 December (database/add_december_sales.py).")
 @click.confirmation_option(prompt="This reloads schema.sql and seed.sql and deletes every sale "
                                   "made through the webpage. Continue?")
-def reset_db_command():
+def reset_db_command(december):
     """Reload the original sample data (run this before the demo)."""
     reset_database()
     click.echo(f"Database '{settings()['database']}' reloaded from schema.sql and seed.sql.")
+    if december:
+        spec = importlib.util.spec_from_file_location(
+            "add_december_sales", REPO_DIR / "database" / "add_december_sales.py")
+        script = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(script)
+        conn = connect()
+        try:
+            click.echo(script.summary(script.add(conn)))
+        finally:
+            conn.close()
 
 
 def lan_address():

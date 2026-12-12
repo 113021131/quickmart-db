@@ -5,7 +5,7 @@
 {% block content %}
 <div class="page-head">
   <h1>Online orders</h1>
-  <p class="lede">Orders from the customer app{{ " for " ~ store.store_name if store else "" }}. Pack an order and mark it ready; when the customer has it, hand it over: it becomes a sale. New orders appear by themselves.</p>
+  <p class="lede">Orders from the customer app{{ " for " ~ store.store_name if store else "" }}. New orders appear by themselves.</p>
 </div>
 
 <form class="filters" method="get" action="{{ url_for('service.online_orders') }}">

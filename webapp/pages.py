@@ -18,34 +18,61 @@ from collections import Counter
 from decimal import Decimal
 from types import SimpleNamespace
 
-from flask import Blueprint, abort, render_template
+from datetime import timedelta
+
+from flask import Blueprint, abort, render_template, request, url_for
 
 import reports
 from charts import hour_chart
 from checkout import PAYMENT_METHODS
-from db import app_today, get_db
+from db import app_today, get_db, today_is_fixed
 from params import arg_date, arg_int, date_range
 
 bp = Blueprint("pages", __name__)
 
+# The pages in the sidebar, in two groups: the work of the day, then the numbers.
+# Each link: (endpoint, label, icon). The icons are drawn in style.css (.nav-<icon>).
 NAV = [
-    ("pages.dashboard", "Dashboard"),
-    ("pages.checkout", "Checkout"),
-    ("pages.restock", "Restock alerts"),
-    ("pages.reports_page", "Reports"),
-    ("pages.bought_together", "Bought together"),
-    ("pages.suppliers_members", "Suppliers & members"),
-    ("service.online_orders", "Online orders"),
-    ("service.customer_service", "Customer service"),
+    ("Daily work", [
+        ("pages.checkout", "Checkout", "checkout"),
+        ("service.online_orders", "Online orders", "orders"),
+        ("service.customer_service", "Customer service", "chat"),
+        ("pages.restock", "Restock alerts", "restock"),
+    ]),
+    ("Analysis", [
+        ("pages.dashboard", "Dashboard", "dashboard"),
+        ("pages.reports_page", "Reports", "reports"),
+        ("pages.bought_together", "Bought together", "pairs"),
+        ("pages.suppliers_members", "Suppliers & members", "suppliers"),
+    ]),
 ]
 
 
 # ---------------------------------------------------------------- shown on every page
 
+# The date fields use it for their latest day (max): see date_field in _macros.html.
+bp.add_app_template_global(app_today, "app_today")
+
+
 @bp.app_context_processor
 def layout_values():
     today = app_today()
-    return {"nav": NAV, "today": today, "today_label": long_date(today)}
+    return {"nav": NAV, "today": today, "today_label": long_date(today), "today_fixed": today_is_fixed()}
+
+
+@bp.app_template_global()
+def this_page_with(_anchor=None, **changes):
+    """This page's address with some values changed: this_page_with(day="2026-11-29") keeps
+    the store and shows the day before. None drops a value."""
+    args = request.args.to_dict()
+    args.update(changes)
+    kept = {key: value for key, value in args.items() if value not in (None, "")}
+    return url_for(request.endpoint, **kept, **({"_anchor": _anchor} if _anchor else {}))
+
+
+@bp.app_template_global()
+def quick_dates():
+    return reports.quick_dates(app_today())
 
 
 @bp.app_template_filter("long_date")
@@ -169,7 +196,8 @@ def store_filter(conn):
 def dashboard():
     conn = get_db()
     stores, store = store_filter(conn)
-    day = arg_date("day", app_today())
+    today = app_today()
+    day = arg_date("day", today)
     data = reports.dashboard(conn, day, store["store_id"] if store else None)
     rows = data["totals"]["rows"]
     revenue = sum((r["revenue"] for r in rows), Decimal(0))
@@ -181,8 +209,13 @@ def dashboard():
         "profit": profit,
         "margin_pct": 100 * profit / revenue if revenue else None,
     }
+    # No sales on that day (today, before the first sale)? Offer the last day that has some.
+    latest = (reports.latest_sale_day(conn, day, store["store_id"] if store else None)
+              if not totals["checkouts"] and day <= today else None)
     return render_template("dashboard.html", stores=stores, store=store, day=day, data=data,
-                           totals=totals, chart=hour_chart(data["by_hour"]["rows"]))
+                           totals=totals, chart=hour_chart(data["by_hour"]["rows"]), latest=latest,
+                           day_before=day - timedelta(days=1),
+                           day_after=day + timedelta(days=1) if day < today else None)
 
 
 @bp.get("/checkout")
@@ -224,6 +257,8 @@ def reports_page():
     by_time = reports.best_category_by_time(conn, start, end, store_id)
     return render_template("reports.html", stores=stores, store=store, start=start, end=end,
                            profit=reports.profit_by_category(conn, start, end, store_id),
+                           products=products_by_category(
+                               reports.profit_by_product(conn, start, end, store_id)["rows"]),
                            by_time=by_time, grid=time_band_grid(by_time["rows"]),
                            colors=category_colors(conn),
                            ranking=reports.employee_ranking(conn, start, end, store_id))
@@ -264,6 +299,15 @@ def time_band_grid(rows):
         "stores": [{"name": name, "cells": [by_band.get(band, []) for band in bands]}
                    for name, by_band in cells.items()],
     }
+
+
+def products_by_category(rows):
+    """The rows of profit_by_product, grouped under their (store, category), for the rows
+    that open under each category on the Reports page."""
+    groups = {}
+    for row in rows:
+        groups.setdefault((row["store_name"], row["category_name"]), []).append(row)
+    return groups
 
 
 def category_colors(conn):

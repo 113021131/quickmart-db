@@ -14,7 +14,7 @@ Each function returns db.run_query()'s result plus a title, so a screen can show
 from datetime import timedelta
 from decimal import Decimal
 
-from db import run_query
+from db import run_query, sales_end
 
 MEMBER_RATE = Decimal("0.9")      # members pay 90%: 10% off every item in an app order
 DELIVERY_FEE = Decimal(60)        # NT$ per delivery; free for members
@@ -25,6 +25,13 @@ SORTS = {                         # the Sort menu: its value -> ORDER BY
     "price": "p.unit_price, p.product_name",
     "price_desc": "p.unit_price DESC, p.product_name",
     "name": "p.product_name",
+}
+
+PRICE_BANDS = {                   # the Price filter: its value -> (label, more than, up to) in NT$
+    "up-to-30": ("NT$30 or less", None, 30),
+    "30-to-50": ("NT$31 to 50", 30, 50),
+    "50-to-100": ("NT$51 to 100", 50, 100),
+    "over-100": ("Over NT$100", 100, None),
 }
 
 
@@ -63,14 +70,23 @@ ORDER BY c.category_id""", {})
 
 # ---------------------------------------------------------------- products
 
-def products(conn, store_id, today, q="", category_id=None, max_price=None, in_stock=False,
-             sort="popular", limit=None, title="Products, with the stock at your store"):
+def products(conn, store_id, today, q="", category_id=None, price_band=None, price_from=None,
+             price_to=None, in_stock=False, sort="popular", limit=None,
+             title="Products, with the stock at your store"):
     """The shop: products with their price, member price, stock at the chosen store, and
-    units sold there in the last 30 days (for "Popular"). The filters add WHERE lines."""
+    units sold there in the last 30 days (for "Popular"). The filters add WHERE lines.
+    The price is either one of PRICE_BANDS or a range typed in (price_from, price_to, both included)."""
+    if price_band in PRICE_BANDS:
+        _, price_over, price_to = PRICE_BANDS[price_band]
+        price_from = None
+    else:
+        price_over = None
     filters = "\n".join(line for line, used in [
         ("  AND p.product_name LIKE %(pattern)s", bool(q)),
         ("  AND p.category_id = %(category_id)s", category_id is not None),
-        ("  AND p.unit_price <= %(max_price)s", max_price is not None),
+        ("  AND p.unit_price > %(price_over)s", price_over is not None),
+        ("  AND p.unit_price >= %(price_from)s", price_from is not None),
+        ("  AND p.unit_price <= %(price_to)s", price_to is not None),
         ("  AND ss.quantity > 0", in_stock),
     ] if used)
     limit_line = "LIMIT %(limit)s" if limit else ""
@@ -95,8 +111,9 @@ WHERE TRUE
 ORDER BY {SORTS[sort]}
 {limit_line}""", {
         "member_rate": MEMBER_RATE, "store_id": store_id,
-        "since": today - timedelta(days=POPULAR_DAYS - 1), "until": today + timedelta(days=1),
-        "pattern": like_pattern(q), "category_id": category_id, "max_price": max_price,
+        "since": today - timedelta(days=POPULAR_DAYS - 1), "until": sales_end(today),
+        "pattern": like_pattern(q), "category_id": category_id,
+        "price_over": price_over, "price_from": price_from, "price_to": price_to,
         "limit": limit})
 
 

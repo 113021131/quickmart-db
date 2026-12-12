@@ -43,7 +43,7 @@ The plan says to build on the 11/24 tutorial template. That template isn't in th
    ```
    python app.py
    ```
-   Open <http://127.0.0.1:5000>. You should see the dashboard for Mon 30 Nov 2026. If the password is wrong or MySQL isn't running, the page says so. The customer app is at <http://127.0.0.1:5000/app>.
+   Open <http://127.0.0.1:5000>. You should see today's dashboard. If the password is wrong or MySQL isn't running, the page says so. The customer app is at <http://127.0.0.1:5000/app>.
 
    If port 5000 is taken (on a Mac, AirPlay Receiver uses it), add `PORT=5001` to `.env` and open <http://127.0.0.1:5001> instead.
 
@@ -73,7 +73,7 @@ python -m pytest
 | Page | URL | What it shows | Query | Filters |
 |---|---|---|---|---|
 | Dashboard | `/` | Checkouts, units, revenue and profit for one day; revenue by hour; sales per store | dashboard | day, store |
-| Checkout | `/checkout` | The point of sale: pick products, cashier, member (or scan their member card) and payment, then **Complete sale** | INSERT + UPDATE | store |
+| Checkout | `/checkout` | The point of sale: scan products (or press **+**), pick the cashier, the member (or scan their member card) and payment, then **Complete sale** | INSERT + UPDATE | store |
 | Restock alerts | `/restock` | Products at or below their reorder level, with the supplier to call; slow-moving stock | Q1, Q8 | store, as of |
 | Reports | `/reports` | Profit by category; best-selling category in each time of day; employee ranking | Q3, Q2, Q7 | store, dates |
 | Bought together | `/bought-together` | Product pairs bought in the same checkout most often | Q4 | dates, at least, top |
@@ -93,7 +93,7 @@ Online orders and Customer service update themselves every few seconds, so a new
 
 The demo story from the project plan, step by step:
 
-1. `flask --app app reset-db`, then `python app.py`.
+1. `flask --app app reset-db --december` (the sample data, plus made-up sales for 1 to 15 December: see [Sales for 1 to 15 December](#sales-for-1-to-15-december)), then `python app.py`.
 2. Open **Restock alerts** and pick *QuickMart Asia University*: Green Tea 600ml is not on the list.
 3. Open **Checkout**. Type `green` in *Find a product*, press **+** next to Green Tea 600ml ten times (or type 10). The total is NT$250.
 4. Press **Complete sale**. The receipt shows the stock going from 32 to 22 (the reorder level is 24) and says Green Tea is now on Restock alerts. The transaction behind it, from `START TRANSACTION` to `COMMIT`, is under *Checkout: Complete sale* in [docs/webapp-sql.md](../docs/webapp-sql.md).
@@ -136,7 +136,7 @@ Every member in the sample data has an account, and five customers have an accou
 | Name | Email | |
 |---|---|---|
 | Liu Pei-Yu | `liu.peiyu@example.com` | Member with the most purchases: 164 points |
-| Chiu Wei-Ting | `chiu.weiting@example.com` | Member; has an order waiting to be packed (order 4, a delivery) and a chat with the store |
+| Chiu Wei-Ting | `chiu.weiting@example.com` | Member; two orders handed over on 30 Nov (order 4, a delivery, and order 5, a pickup) and a chat with the store |
 | Kao Ting-Yu | `kao.tingyu@example.com` | No member card; wrote a message nobody has answered yet |
 
 The other emails follow the same pattern: family name, a dot, given name, as in `hung.yuting@example.com`.
@@ -155,9 +155,11 @@ The other emails follow the same pattern: family name, a dot, given name, as in 
 
 **The card's barcode.** The card number is `QM` and the member ID in 6 digits (member 87 is `QM000087`). `barcode.py` draws it as a Code 128 barcode, which any barcode scanner or phone barcode app reads. The staff **Checkout** page has a **Member card** box: a USB barcode scanner types the number and presses Enter (like a keyboard), and the member is chosen.
 
+**Scanning products.** Each product has a 13-digit barcode (`Product.barcode`, printed under its name on **Checkout**). A scanner types it into the **Find a product or barcode** box and presses Enter: one of that product goes into the sale, and the box empties for the next scan. Scanning it again adds another. Typing all 13 digits and pressing Enter does the same, without a scanner. A digit typed while the cursor is on a button or a payment choice starts a new scan in that box, so no scan is lost. A scan while the cursor is still in a quantity box or the **Member card** box also adds the product, and that box keeps what it had. A barcode no product has gets a red message, and nothing is added.
+
 ### Demo: phone and laptop
 
-1. `flask --app app reset-db`, then `python app.py`. For a real phone, see [Opening the app on a phone](#opening-the-app-on-a-phone).
+1. `flask --app app reset-db --december`, then `python app.py`. For a real phone, see [Opening the app on a phone](#opening-the-app-on-a-phone).
 2. **Laptop:** open **Online orders**, and **Customer service** in a second tab.
 3. **Phone:** open `/app` without logging in. Look around the **Shop**, open a product to see its stock at every store, and add two products to the cart. In the cart, press **Log in to order**.
 4. Press **Fill in** next to Chiu Wei-Ting, then **Log in**. The cart is still there. Choose **Delivery** (free: Chiu Wei-Ting is a member), type an address and press **Place order**. The transaction is under *Checkout: Place order* in [docs/webapp-sql.md](../docs/webapp-sql.md).
@@ -171,14 +173,34 @@ The other emails follow the same pattern: family name, a dot, given name, as in 
 
 1. **Phone:** log in as Liu Pei-Yu. **Card** shows **164 points** and the barcode.
 2. **Laptop:** open **Checkout** and pick the store *QuickMart Taichung Station*. In **Member card**, type `QM000087` and press Enter (or scan the phone screen with a barcode scanner): the member becomes Liu Pei-Yu.
-3. Press **+** twice next to Pork Chop Rice (NT$198) and **Complete sale**.
+3. Scan Pork Chop Rice twice, or type its barcode and press Enter twice, or press **+** twice (NT$198 in all), then **Complete sale**.
 4. **Phone:** reload **Card**: **167 points** (NT$198 earns 3). **Receipts** has the new purchase, with *+3 points*.
 
 The new receipt is in time order among today's receipts. The sample data runs until 23:14 on 30 Nov, so a sale made at 14:05 sits between the 16:06 and 11:11 receipts, not always at the top.
 
 ## "Today"
 
-The sample data ends on 2026-11-30, so the app treats that day as today (`APP_TODAY` in `.env`). "This month" means November 2026, and a checkout is saved with the date 2026-11-30 and the current time. That way a new sale shows up on the dashboard and in Q1's "sold in the last 7 days" right away. Set `APP_TODAY=` (empty) to use the real date.
+"Today" is the real date. A checkout or an online order is saved with the real date and time, so it shows up on today's dashboard and in Q1's "sold in the last 7 days" right away, and the older sales stay on their own days. When the Dashboard shows today, and when Restock alerts are as of today, the page updates by itself every few seconds, so a sale at any till appears without pressing reload.
+
+To look back: the Dashboard has Previous day, Next day and Today buttons, and a day without sales links to the latest day that has some. Reports, Bought together and Top members have quick dates (Last 7 days, This month, Last month, This year).
+
+### Sales for 1 to 15 December
+
+The sample data ends on 2026-11-30. So that a demo in December still has a busy "today", "Last 7 days" and "This month", `database/add_december_sales.py` adds made-up sales for 1 to 15 December to your database: about 53 checkouts a day, like October and November. In the `webapp` folder:
+
+```
+flask --app app reset-db --december                 # reload the sample data and add them
+python ..\database\add_december_sales.py            # or add them to the data you have now
+python ..\database\add_december_sales.py --remove   # take them away again
+```
+
+- **A sale counts once the clock reaches its time.** All 15 days are in the database, but every page counts only the sales up to now (`db.sales_cutoff()`). At 14:00 on 11 December the dashboard shows that morning's sales, and the afternoon's appear one by one as their times come, together with the sales you make in the app.
+- **They follow the sample data's patterns**: each store's busy hours and days, its cashiers, what it sells at each time of day, members and payment methods, products bought together. Nothing is sold from an empty shelf.
+- **Stock stays as it is.** December deliveries (two per store and supplier, all arrived by 10 December) bring back exactly what December sells, so `Store_Stock` doesn't change: Restock alerts and the checkout demo above work the same.
+- **October and November don't change**, so Q1-Q4 and Q6-Q8 in `queries.sql` give the same rows. Q5 (supplier performance) counts every delivery, so it includes December's.
+- `--remove` takes away only the rows the script added (their numbers are in `database/december_sales_added_<database>.json`, which git ignores): sales made in the app stay. If the database was reloaded since, they are gone already, and adding them again just works. The tests use their own database, without the December sales.
+
+`APP_TODAY=2026-11-30` in `.env` pins "today" to that day instead: a new sale is then saved on 2026-11-30 with the current time. The tests and `sql_doc.py` pin it, so their numbers never change.
 
 ## API
 
@@ -212,6 +234,7 @@ All parameters are optional. Dates look like `2026-11-30`; `start` and `end` are
 | Restock alerts | `GET /api/reports/restock-alerts` | Q1 | `store_id`, `as_of` (today) |
 | Reports | `GET /api/reports/best-category-by-time` | Q2 | `start`, `end` (this month), `store_id` |
 | | `GET /api/reports/profit-by-category` | Q3 | `start`, `end` (this month), `store_id` |
+| | `GET /api/reports/profit-by-product` | Q3, per product | `start`, `end` (this month), `store_id` |
 | Bought together | `GET /api/reports/bought-together` | Q4 | `start`, `end` (last month and this month), `min_times` (20), `limit` (10) |
 | Suppliers & members | `GET /api/reports/supplier-performance` | Q5 | |
 | | `GET /api/reports/top-members` | Q6 | `start`, `end` (this month), `limit` (10) |

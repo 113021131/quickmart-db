@@ -162,6 +162,22 @@ def test_checkout_form_lists(client):
     assert "Cash" in client.get("/api/payment-methods").get_json()["payment_methods"]
 
 
+@pytest.mark.parametrize("query", ["", "?store_id=2", "?start=2026-10-01&end=2026-10-31"])
+def test_products_add_up_to_their_category(client, query):
+    """The detail rows on the Reports page: a category's products add up to its Q3 row."""
+    categories = client.get(f"/api/reports/profit-by-category{query}").get_json()["rows"]
+    products = client.get(f"/api/reports/profit-by-product{query}").get_json()["rows"]
+    sums = {}
+    for p in products:
+        total = sums.setdefault((p["store_name"], p["category_name"]), [0, 0, 0, 0])
+        for i, key in enumerate(["units_sold", "revenue", "cost", "profit"]):
+            total[i] += float(p[key])
+    assert len(sums) == len(categories)
+    for c in categories:
+        got = sums[(c["store_name"], c["category_name"])]
+        assert [round(v, 2) for v in got] == [float(c[k]) for k in ["units_sold", "revenue", "cost", "profit"]]
+
+
 def test_api_index_lists_the_endpoints(client):
     body = client.get("/api").get_json()
     assert "/api/checkout" in str(body) and "/api/reports/restock-alerts" in str(body)

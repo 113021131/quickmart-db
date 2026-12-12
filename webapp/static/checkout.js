@@ -13,6 +13,7 @@
   const storeForm = document.getElementById("store-form");
   const storeSelect = storeForm.querySelector("select[name=store_id]");
   const search = document.getElementById("product-search");
+  const scanStatus = form.querySelector("[data-scan-status]");
   const noMatch = form.querySelector("[data-no-match]");
   const noMatchText = form.querySelector("[data-no-match-text]");
   const employee = form.querySelector("select[name=employee_id]");
@@ -22,6 +23,7 @@
   const cartLines = form.querySelector("[data-cart-lines]");
   const cartEmpty = form.querySelector("[data-cart-empty]");
   const cartTotal = form.querySelector("[data-cart-total]");
+  const saleBody = form.querySelector(".pos-sale-body");  // the part of the sale panel that scrolls
   const bar = form.querySelector("[data-pos-bar]");  // on narrow screens: the total, under the list
   const barTotal = bar.querySelector("[data-bar-total]");
   const barCount = bar.querySelector("[data-bar-count]");
@@ -135,6 +137,7 @@
       total += qty * p.price;
       units += qty;
       const li = el("li");
+      li.dataset.id = String(p.id);
       const remove = el("button", "cart-remove", "×");
       remove.type = "button";
       remove.dataset.remove = String(p.id);
@@ -160,6 +163,17 @@
     submit.disabled = busy || items.length === 0 || !employee.value;
   }
 
+  // When the sale panel is too short for all its lines, it scrolls: bring the line of the
+  // product just changed into view. (On a narrow screen the panel doesn't scroll: skip.)
+  function showLine(p) {
+    const li = cartLines.querySelector(`li[data-id="${p.id}"]`);
+    if (!li || saleBody.scrollHeight <= saleBody.clientHeight) return;
+    const line = li.getBoundingClientRect();
+    const box = saleBody.getBoundingClientRect();
+    if (line.bottom > box.bottom) saleBody.scrollTop += line.bottom - box.bottom + 8;
+    else if (line.top < box.top) saleBody.scrollTop -= box.top - line.top + 8;
+  }
+
   form.addEventListener("click", (event) => {
     const step = event.target.closest("button[data-step]");
     if (step) {
@@ -167,6 +181,7 @@
       setQuantity(p, quantity(p) + Number(step.dataset.step));
       hideMessage();
       render();
+      showLine(p);
       return;
     }
     const remove = event.target.closest("button[data-remove]");
@@ -195,6 +210,7 @@
       const p = byId.get(Number(event.target.closest("tr").dataset.id));
       setQuantity(p, quantity(p));  // tidy what was typed: "2.5" -> 2, "-3" -> 0, "" -> 0
       render();
+      showLine(p);
     }
   });
 
@@ -245,9 +261,9 @@
     if (event.key === "Enter" && event.target.matches("input")) event.preventDefault();
   });
 
-  // ------------------------------------------------------------ search
+  // ------------------------------------------------------------ search and scanning
 
-  search.addEventListener("input", () => {
+  function filterProducts() {
     const query = search.value.trim().toLowerCase();
     let shown = 0;
     for (const body of form.querySelectorAll("tbody[data-category]")) {
@@ -265,6 +281,97 @@
     }
     noMatchText.textContent = search.value.trim();
     noMatch.hidden = shown > 0;
+  }
+
+  // The line under "Products" says what the last scan did; typing again brings back the hint.
+  const scanHint = scanStatus.textContent;
+
+  function showScan(text, isError) {
+    scanStatus.textContent = text;
+    scanStatus.classList.toggle("is-error", isError);
+    scanStatus.classList.toggle("is-added", !isError);
+  }
+
+  function resetScan() {
+    scanStatus.textContent = scanHint;
+    scanStatus.classList.remove("is-error", "is-added");
+  }
+
+  search.addEventListener("input", () => {
+    filterProducts();
+    resetScan();
+  });
+
+  // A barcode scanner works like a keyboard: it types the product's barcode (13 digits) and
+  // presses Enter. A whole barcode adds one of that product to the sale and empties the box
+  // for the next scan; scanning the same product again adds another. A name, or part of a
+  // barcode, only searches. The scan is the last 13 digits, so it works even when the box
+  // still held a search ("tea egg4710001011849").
+  const byBarcode = new Map(products.map((p) => [p.barcode, p]));
+
+  // Add one of the product with this barcode. False if none has it, or the sale already has 100.
+  function addScanned(code) {
+    const p = byBarcode.get(code);
+    if (!p) {
+      showScan(`No product has barcode ${code}.`, true);
+      return false;
+    }
+    if (quantity(p) >= MAX_QUANTITY) {
+      showScan(`${p.name}: ${MAX_QUANTITY} is the most in one sale.`, true);
+      return false;
+    }
+    setQuantity(p, quantity(p) + 1);
+    hideMessage();
+    render();
+    showLine(p);
+    showScan(`Added ${p.name}: ${quantity(p)} in this sale.`, false);
+    return true;
+  }
+
+  search.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter") return;
+    const scanned = search.value.trim().match(/\d{13}$/);
+    if (!scanned) return;
+    if (addScanned(scanned[0])) {
+      search.value = "";
+      filterProducts();
+    } else {
+      search.select();  // the next scan replaces it
+    }
+  });
+
+  // A scan while the cursor is still in a quantity box or the Member card box (the cashier
+  // typed there, then scanned the next product): the box gets back what it had before the
+  // 13 digits, instead of a quantity like 24710001015915, and the product goes into the sale.
+  // This runs first (capture), so the box's own Enter handling sees the value it had.
+  document.addEventListener("keydown", (event) => {
+    const box = event.target;
+    if (event.key !== "Enter" || !(box instanceof HTMLInputElement)) return;
+    if (!box.matches("input[data-qty], [data-member-card]")) return;
+    const scanned = box.value.match(/^(.*?)(\d{13})$/);
+    if (!scanned) return;
+    box.value = scanned[1];
+    render();
+    addScanned(scanned[2]);
+    search.focus();  // ready for the next scan
+  }, true);
+
+  // A scan should never be lost because the cursor is somewhere else (on a + button, a
+  // payment choice, the receipt). A digit typed outside a text box starts a new search.
+  // Text boxes keep their digits: the quantities and the member card number.
+  const takesText = (node) => node instanceof Element &&
+    node.matches("textarea, select, input:not([type=radio]):not([type=checkbox]):not([type=button]):not([type=submit])");
+
+  document.addEventListener("keydown", (event) => {
+    if (!/^\d$/.test(event.key) || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (takesText(event.target) || busy) return;
+    event.preventDefault();
+    if (receipt.open) receipt.close();  // the first product of the next customer's sale
+    search.value = event.key;
+    search.focus();
+    search.setSelectionRange(1, 1);
+    filterProducts();
+    resetScan();
   });
 
   // ------------------------------------------------------------ switching store
@@ -352,6 +459,7 @@
     for (const p of products) setQuantity(p, 0);
     member.value = "";  // the next customer starts as a walk-in; cashier and payment stay
     clearCard();
+    resetScan();
     buildReceipt(sale, who);
     lastSaleText.textContent = `#${sale.sale_id} · ${money(sale.total)}`;
     lastSale.hidden = false;
@@ -383,6 +491,8 @@
   receipt.addEventListener("click", (event) => {
     if (event.target === receipt) receipt.close();  // a click on the dark backdrop
   });
+  // After the receipt, the cursor waits in the search box for the next customer's first scan.
+  receipt.addEventListener("close", () => search.focus());
 
   function buildReceipt(sale, who) {
     const head = el("div", "receipt-head");

@@ -30,8 +30,9 @@ LIU = "liu.peiyu@example.com"           # customer 87, member 87: the member wit
 MEMBER, NAME = 87, "Liu Pei-Yu"
 KAO = "kao.tingyu@example.com"          # customer 101: no member card, wrote a message nobody has read yet
 SHIH = "shih.yuan@example.com"          # customer 102: order 3, placed, pickup at store 1
-CHIU = "chiu.weiting@example.com"       # customer 17, member 17: order 4, placed, delivery from store 3
-HUNG = "hung.yuting@example.com"        # customer 85, member 85: order 2, ready, pickup at store 4
+CHIU = "chiu.weiting@example.com"       # customer 17, member 17: orders 4 (a delivery from store 3) and 5, handed over
+# The other sample orders: 1 is cancelled, 2 (Hung Yu-Ting, store 4) is handed over. Order 3 is the only open one,
+# so a test that needs another open order places it through the app (place_order below).
 
 GUEST_SCREENS = ["/app/", "/app/shop", "/app/shop?q=tea", "/app/shop?category=3", "/app/shop/1", "/app/stores",
                  "/app/cart", "/app/account", "/app/membership", "/app/sign-in", "/app/sign-up"]
@@ -138,6 +139,17 @@ def in_stock_products(conn, store_id, at_least=5, price_from=20, price_to=60, co
                          FROM Product p JOIN Store_Stock ss ON ss.product_id = p.product_id AND ss.store_id = %s
                          WHERE ss.quantity >= %s AND p.unit_price BETWEEN %s AND %s
                          ORDER BY p.product_id LIMIT %s""", (store_id, at_least, price_from, price_to, count))
+
+
+def place_order(client, conn, email, store_id, fulfilment="Pickup", address="", payment="LINE Pay"):
+    """Log in, put two products of the store in the cart and order them; return the order id."""
+    log_in(client, email)
+    choose_store(client, store_id)
+    for product in in_stock_products(conn, store_id):
+        add(client, product["product_id"])
+    response = order(client, fulfilment, address, payment)
+    assert response.status_code == 302, text(response.get_data(as_text=True))
+    return int(re.fullmatch(r"/app/orders/(\d+)", response.headers["Location"]).group(1))
 
 
 # ---------------------------------------------------------------- guests
@@ -258,19 +270,44 @@ def test_shop_lists_every_product_most_popular_first(client, conn):
     assert f"{len(products)} products" in text(html)
 
 
-@pytest.mark.parametrize("query, where", [
-    ("category=4", "p.category_id = 4"),
-    ("price=30", "p.unit_price <= 30"),
-    ("in_stock=1", "ss.quantity > 0"),
-    ("q=tea", "p.product_name LIKE '%tea%'"),
-    ("q=tea&price=50&in_stock=1", "p.product_name LIKE '%tea%' AND p.unit_price <= 50 AND ss.quantity > 0"),
+@pytest.mark.parametrize("query, where, chips", [
+    ("category=4", "p.category_id = 4", []),
+    ("price=up-to-30", "p.unit_price <= 30", ["NT$30 or less"]),
+    ("price=30-to-50", "p.unit_price > 30 AND p.unit_price <= 50", ["NT$31 to 50"]),
+    ("price=over-100", "p.unit_price > 100", ["Over NT$100"]),
+    ("in_stock=1", "ss.quantity > 0", ["In stock"]),
+    ("min=20&max=40", "p.unit_price BETWEEN 20 AND 40", ["NT$20 to 40"]),
+    ("min=40&max=20", "p.unit_price BETWEEN 20 AND 40", ["NT$20 to 40"]),      # the wrong way round
+    ("min=100", "p.unit_price >= 100", ["NT$100 and up"]),
+    ("max=25", "p.unit_price <= 25", ["Up to NT$25"]),
+    ("price=up-to-30&min=50", "p.unit_price >= 50", ["NT$50 and up"]),        # typed in wins
+    ("q=tea", "p.product_name LIKE '%tea%'", []),
+    ("q=tea&price=30-to-50&in_stock=1",
+     "p.product_name LIKE '%tea%' AND p.unit_price > 30 AND p.unit_price <= 50 AND ss.quantity > 0",
+     ["In stock", "NT$31 to 50"]),
 ])
-def test_shop_filters(client, conn, query, where):
+def test_shop_filters(client, conn, query, where, chips):
     expected = {r["product_name"] for r in rows(conn, f"""SELECT p.product_name FROM Product p
                 LEFT JOIN Store_Stock ss ON ss.product_id = p.product_id AND ss.store_id = 1 WHERE {where}""")}
     html = page(client, "/app/shop?" + query)
     assert set(shop_names(html)) == expected and len(shop_names(html)) == len(expected)
-    assert "Clear filters" in text(html)
+    # Each filter in use is a chip that takes it away; a category or a search is not a filter.
+    shown = [re.sub(r"<[^>]+>|, remove this filter", "", c).strip()
+             for c in re.findall(r'<a class="chip" [^>]*>(.*?)</a>', html, re.S)]
+    assert shown == chips
+    assert ("Clear filters" in text(html)) == bool(chips)
+
+
+def test_shop_filter_chips_take_one_filter_away(client):
+    html = page(client, "/app/shop?category=3&in_stock=1&min=20&max=40&sort=price")
+    links = dict((re.sub(r"<[^>]+>|, remove this filter", "", label).strip(), href.replace("&amp;", "&"))
+                 for href, label in re.findall(r'<a class="chip" href="([^"]+)"[^>]*>(.*?)</a>', html, re.S))
+    assert links == {"In stock": "/app/shop?category=3&min=20&max=40&sort=price",
+                     "NT$20 to 40": "/app/shop?category=3&in_stock=1&sort=price"}
+    clear = re.search(r'<a class="chips-clear" href="([^"]+)"', html).group(1).replace("&amp;", "&")
+    assert clear == "/app/shop?category=3&sort=price"   # keeps the category and the sort
+    assert 'name="min" value="20"' in html and 'name="max" value="40"' in html
+    assert not re.search(r'name="price" value="[^"]*" checked', html)   # no range picked: one is typed in
 
 
 @pytest.mark.parametrize("sort, key", [("price", lambda p: (p["unit_price"], p["product_name"])),
@@ -296,6 +333,7 @@ def test_shop_search_sql_escapes_the_wildcards(client, conn):
 def test_shop_odd_addresses(client):
     assert client.get("/app/shop?category=99").status_code == 404
     assert len(shop_names(page(client, "/app/shop?category=abc&price=7&sort=nope"))) == 60  # ignored
+    assert len(shop_names(page(client, "/app/shop?price=30&min=abc&max=-5"))) == 60  # ignored too
     html = page(client, "/app/shop?q=" + "a" * 500)
     assert re.search(r'<input[^>]*name="q"[^>]*value="(a*)"', html).group(1) == "a" * 100
     assert shop_names(html) == []                                       # and the search uses those 100
@@ -572,16 +610,17 @@ def test_checkout_with_an_empty_cart_goes_back_to_the_cart(client):
     assert "Your cart is empty. Add something from the shop first." in text(page(client, "/app/cart"))
 
 
-def test_customers_see_only_their_own_orders(client, conn):
+def test_customers_see_only_their_own_orders(client, conn, reset_db):
+    theirs = place_order(client.application.test_client(), conn, LIU, 1)   # someone else's open order
     log_in(client, SHIH)
     html = page(client, "/app/orders")
     assert re.findall(r'href="/app/orders/(\d+)"', html) == ["3"]
     assert "Order 3" in text(section(html, "open-title"))
-    for order_id in (1, 2, 4, 999):                            # someone else's, or no such order
+    for order_id in (1, 2, 4, theirs, 999):                    # someone else's, or no such order
         response = client.get(f"/app/orders/{order_id}")
         assert response.status_code == 404 and f"You have no order {order_id}." in text(response.get_data(as_text=True))
         assert post(client, f"/app/orders/{order_id}/cancel").status_code == 404
-    assert one(conn, "SELECT status FROM Online_Order WHERE order_id = 4")["status"] == "Placed"
+    assert one(conn, "SELECT status FROM Online_Order WHERE order_id = %s", (theirs,))["status"] == "Placed"
 
 
 def test_order_page_matches_the_database(client, conn):
@@ -618,11 +657,16 @@ def test_a_customer_cancels_an_order_before_it_is_packed(client, conn, reset_db)
     assert stock(conn, 1, items[0]["product_id"]) == before[items[0]["product_id"]] + items[0]["quantity"]
 
 
-def test_a_customer_cannot_cancel_a_packed_order(client, conn):
-    log_in(client, HUNG)
-    post(client, "/app/orders/2/cancel")
-    assert "The store has already packed order 2" in text(page(client, "/app/orders/2"))
-    assert one(conn, "SELECT status FROM Online_Order WHERE order_id = 2")["status"] == "Ready"
+def test_a_customer_cannot_cancel_a_packed_order(client, conn, reset_db):
+    client.application.test_client().post("/online-orders/3/ready")    # the store packs it
+    log_in(client, SHIH)
+    post(client, "/app/orders/3/cancel")
+    assert "The store has already packed order 3" in text(page(client, "/app/orders/3"))
+    assert one(conn, "SELECT status FROM Online_Order WHERE order_id = 3")["status"] == "Ready"
+    log_in(client, CHIU)                                       # nor one that is already handed over
+    post(client, "/app/orders/4/cancel")
+    assert "Order 4 has already been handed over." in text(page(client, "/app/orders/4"))
+    assert one(conn, "SELECT status FROM Online_Order WHERE order_id = 4")["status"] == "Completed"
 
 
 # ---------------------------------------------------------------- the staff side of an order
@@ -634,8 +678,9 @@ def board_columns(html):
 
 
 def test_online_orders_board(client):
-    assert board_columns(page(client, "/online-orders")) == {"new": [3, 4], "ready": [2], "done": []}
-    assert board_columns(page(client, "/online-orders?store_id=4")) == {"new": [], "ready": [2], "done": []}
+    # Orders 4, 5 and 2 were handed over today (30 Nov) at 12:48, 12:46 and 12:45: the latest first.
+    assert board_columns(page(client, "/online-orders")) == {"new": [3], "ready": [], "done": [4, 5, 2]}
+    assert board_columns(page(client, "/online-orders?store_id=4")) == {"new": [], "ready": [], "done": [2]}
     html = page(client, "/online-orders")
     assert "Hung Yu-Ting Member QM000085" in text(html)
     assert "To No. 100, Wenhua Rd., Xitun Dist., Taichung" in text(html)
@@ -643,27 +688,29 @@ def test_online_orders_board(client):
 
 
 def test_staff_mark_ready_then_hand_over_makes_a_sale(client, conn, reset_db):
-    log_in(client, CHIU)
+    order_id = place_order(client, conn, CHIU, 3, "Delivery", "No. 100, Wenhua Rd., Xitun Dist., Taichung")
     card_before = int(re.search(r'class="mcard-points-value">(\d+)<', page(client, "/app/")).group(1))
-    items = rows(conn, "SELECT product_id, quantity, unit_price FROM Online_Order_Item WHERE order_id = 4 ORDER BY product_id")
+    items = rows(conn, "SELECT product_id, quantity, unit_price FROM Online_Order_Item WHERE order_id = %s "
+                       "ORDER BY product_id", (order_id,))
     shelf_before = {i["product_id"]: stock(conn, 3, i["product_id"]) for i in items}
 
     staff = client.application.test_client()
-    assert staff.post("/online-orders/4/ready", data={"store_id": ""}).headers["Location"] == "/online-orders#order-4"
-    saved = one(conn, "SELECT status, ready_at FROM Online_Order WHERE order_id = 4")
+    assert staff.post(f"/online-orders/{order_id}/ready", data={"store_id": ""}).headers["Location"] \
+        == f"/online-orders#order-{order_id}"
+    saved = one(conn, "SELECT status, ready_at FROM Online_Order WHERE order_id = %s", (order_id,))
     assert saved["status"] == "Ready" and saved["ready_at"].date() == TODAY
     html = page(staff, "/online-orders")
-    assert "Order 4 is ready." in text(html) and board_columns(html)["ready"] == [2, 4]
-    assert "On its way to you" in text(page(client, "/app/orders/4"))
+    assert f"Order {order_id} is ready." in text(html) and board_columns(html)["ready"] == [order_id]
+    assert "On its way to you" in text(page(client, f"/app/orders/{order_id}"))
 
     elsewhere = one(conn, "SELECT employee_id FROM Employee WHERE store_id <> 3 ORDER BY employee_id LIMIT 1")["employee_id"]
-    staff.post("/online-orders/4/hand-over", data={"employee_id": elsewhere})
+    staff.post(f"/online-orders/{order_id}/hand-over", data={"employee_id": elsewhere})
     assert "Choose who is handing the order over" in text(page(staff, "/online-orders"))
-    assert one(conn, "SELECT status FROM Online_Order WHERE order_id = 4")["status"] == "Ready"
+    assert one(conn, "SELECT status FROM Online_Order WHERE order_id = %s", (order_id,))["status"] == "Ready"
 
     clerk = one(conn, "SELECT employee_id, name FROM Employee WHERE store_id = 3 ORDER BY employee_id LIMIT 1")
-    staff.post("/online-orders/4/hand-over", data={"employee_id": clerk["employee_id"], "store_id": "3"})
-    saved = one(conn, "SELECT status, sale_id FROM Online_Order WHERE order_id = 4")
+    staff.post(f"/online-orders/{order_id}/hand-over", data={"employee_id": clerk["employee_id"], "store_id": "3"})
+    saved = one(conn, "SELECT status, sale_id FROM Online_Order WHERE order_id = %s", (order_id,))
     sale = one(conn, "SELECT * FROM Sale WHERE sale_id = %s", (saved["sale_id"],))
     assert saved["status"] == "Completed"
     assert (sale["store_id"], sale["employee_id"], sale["member_id"], sale["payment_method"]) == (3, clerk["employee_id"], 17, "LINE Pay")
@@ -673,39 +720,52 @@ def test_staff_mark_ready_then_hand_over_makes_a_sale(client, conn, reset_db):
     for i in items:                                            # taken off the shelf once, when ordered
         assert stock(conn, 3, i["product_id"]) == shelf_before[i["product_id"]]
     html = page(staff, "/online-orders?store_id=3")
-    assert f"Order 4 is handed over by {clerk['name']}. It is now sale {sale['sale_id']}" in text(html)
+    assert f"Order {order_id} is handed over by {clerk['name']}. It is now sale {sale['sale_id']}" in text(html)
     assert "It earns points on the customer's member card." in text(html)
-    assert board_columns(html)["done"] == [4] and f"Sale {sale['sale_id']}" in text(html)
+    # Next to sample order 4 (handed over at 12:48): which is first depends on the clock when the tests run.
+    assert sorted(board_columns(html)["done"]) == [4, order_id] and f"Sale {sale['sale_id']}" in text(html)
 
     total = sum(i["quantity"] * i["unit_price"] for i in items)
     assert int(re.search(r'class="mcard-points-value">(\d+)<', page(client, "/app/")).group(1)) == card_before + points(total)
-    assert "Delivered" in text(page(client, "/app/orders/4"))
-    assert f"Total, 4 items {format_money(total)}" in text(page(client, f"/app/receipts/{sale['sale_id']}"))
+    assert "Delivered" in text(page(client, f"/app/orders/{order_id}"))
+    count = sum(i["quantity"] for i in items)
+    assert f"Total, {count} items {format_money(total)}" in text(page(client, f"/app/receipts/{sale['sale_id']}"))
     assert sale["sale_id"] in receipt_ids(page(client, "/app/receipts"))
 
 
 def test_staff_order_actions_in_the_wrong_order_are_refused(client, conn, reset_db):
     clerk = one(conn, "SELECT employee_id FROM Employee WHERE store_id = 1 ORDER BY employee_id LIMIT 1")["employee_id"]
+    sales_before = one(conn, "SELECT COUNT(*) AS n FROM Sale")["n"]
     client.post("/online-orders/3/hand-over", data={"employee_id": clerk})
     assert "Order 3 isn't packed yet. Mark it ready first." in text(page(client, "/online-orders"))
-    client.post("/online-orders/2/ready")
-    assert "Order 2 is already ready." in text(page(client, "/online-orders"))
+    client.post("/online-orders/3/ready")
+    assert "Order 3 is ready." in text(page(client, "/online-orders"))
+    client.post("/online-orders/3/ready")
+    assert "Order 3 is already ready." in text(page(client, "/online-orders"))
+    store_4 = one(conn, "SELECT employee_id FROM Employee WHERE store_id = 4 ORDER BY employee_id LIMIT 1")["employee_id"]
+    for action, form in (("ready", {}), ("hand-over", {"employee_id": store_4}), ("cancel", {})):
+        client.post(f"/online-orders/2/{action}", data=form)
+        assert "Order 2 has already been handed over." in text(page(client, "/online-orders")), action
     client.post("/online-orders/1/ready")
     assert "Order 1 is already cancelled." in text(page(client, "/online-orders"))
     assert client.post("/online-orders/999/ready").status_code == 404
-    assert one(conn, "SELECT status FROM Online_Order WHERE order_id = 3")["status"] == "Placed"
+    assert one(conn, "SELECT status FROM Online_Order WHERE order_id = 3")["status"] == "Ready"
+    assert one(conn, "SELECT status, sale_id FROM Online_Order WHERE order_id = 2") == {"status": "Completed", "sale_id": 3295}
+    assert one(conn, "SELECT COUNT(*) AS n FROM Sale")["n"] == sales_before   # no second sale for order 2
 
 
 def test_staff_cancel_puts_the_items_back(client, conn, reset_db):
-    items = rows(conn, "SELECT product_id, quantity FROM Online_Order_Item WHERE order_id = 2")
-    before = {i["product_id"]: stock(conn, 4, i["product_id"]) for i in items}
-    client.post("/online-orders/2/cancel", data={"store_id": "4"})
-    assert one(conn, "SELECT status FROM Online_Order WHERE order_id = 2")["status"] == "Cancelled"
+    client.post("/online-orders/3/ready")                      # packed: now only the staff can cancel it
+    items = rows(conn, "SELECT product_id, quantity FROM Online_Order_Item WHERE order_id = 3")
+    before = {i["product_id"]: stock(conn, 1, i["product_id"]) for i in items}
+    client.post("/online-orders/3/cancel", data={"store_id": "1"})
+    assert one(conn, "SELECT status FROM Online_Order WHERE order_id = 3")["status"] == "Cancelled"
     for i in items:
-        assert stock(conn, 4, i["product_id"]) == before[i["product_id"]] + i["quantity"]
-    html = page(client, "/online-orders?store_id=4")
-    assert "Order 2 is cancelled. Its items are back in stock." in text(html)
-    assert board_columns(html) == {"new": [], "ready": [], "done": [2]}
+        assert stock(conn, 1, i["product_id"]) == before[i["product_id"]] + i["quantity"]
+    html = page(client, "/online-orders?store_id=1")
+    assert "Order 3 is cancelled. Its items are back in stock." in text(html)
+    columns = board_columns(html)                              # next to sample order 5, handed over at 12:46
+    assert (columns["new"], columns["ready"], sorted(columns["done"])) == ([], [], [3, 5])
 
 
 def test_staff_pages_need_no_form_secret(client, conn, reset_db):
@@ -723,10 +783,11 @@ def test_live_requests_use_nothing_up(client, conn, reset_db):
     html = page(client, "/app/orders/3")                       # the next real visit still gets the message
     assert "Order 3 is cancelled." in text(html)
 
-    client.post("/online-orders/4/ready")
+    order_id = place_order(client.application.test_client(), conn, LIU, 1)
+    client.post(f"/online-orders/{order_id}/ready")
     live = page(client, "/online-orders", headers={"X-Live": "1"})
-    assert "Order 4 is ready." not in text(live)
-    assert "Order 4 is ready." in text(page(client, "/online-orders"))
+    assert f"Order {order_id} is ready." not in text(live)
+    assert f"Order {order_id} is ready." in text(page(client, "/online-orders"))
 
 
 def test_a_live_request_after_logging_out_stops(client):

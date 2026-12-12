@@ -104,4 +104,28 @@
   markScrollable();
   window.addEventListener("resize", markScrollable);
   document.addEventListener("toggle", markScrollable, true);  // "toggle" doesn't bubble; capture it
+
+  // 5. On a small screen the page links are one row that scrolls sideways: show the
+  //    current page's link even when it is far to the right.
+  const nav = document.querySelector(".side-nav");
+  const current = nav && nav.querySelector('[aria-current="page"]');
+  function showCurrent() {
+    if (!current || nav.scrollWidth <= nav.clientWidth) return;
+    const link = current.getBoundingClientRect();
+    const row = nav.getBoundingClientRect();
+    nav.scrollLeft += link.left - row.left - (row.width - link.width) / 2;  // centered if it can be
+  }
+  showCurrent();
+  if (document.fonts) document.fonts.ready.then(showCurrent);  // the font changes the widths
+
+  // 6. A row that opens (Reports, Profit by category): press the category to show its
+  //    products under it, press again to hide them.
+  document.addEventListener("click", (event) => {
+    const toggle = event.target.closest(".row-toggle");
+    if (!toggle) return;
+    const open = toggle.getAttribute("aria-expanded") !== "true";
+    toggle.setAttribute("aria-expanded", String(open));
+    toggle.closest("tr").classList.toggle("is-open", open);
+    for (const row of document.querySelectorAll(`[data-detail-of="${toggle.dataset.opens}"]`)) row.hidden = !open;
+  });
 })();

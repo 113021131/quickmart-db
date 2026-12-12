@@ -166,6 +166,10 @@ def screens(client):
     yield app, "Shop", "/app/shop", visit(client, "GET", "/app/shop")
     yield app, "Shop: a search in one category", "/app/shop?q=tea&category=2",\
         visit(client, "GET", "/app/shop?q=tea&category=2")
+    yield app, "Shop: in stock, NT$31 to 50", "/app/shop?in_stock=1&price=30-to-50",\
+        visit(client, "GET", "/app/shop?in_stock=1&price=30-to-50")
+    yield app, "Shop: a price typed in, NT$20 to 40", "/app/shop?min=20&max=40",\
+        visit(client, "GET", "/app/shop?min=20&max=40")
     yield app, "Product", "/app/shop/1", visit(client, "GET", "/app/shop/1")
     yield app, "Stores", "/app/stores", visit(client, "GET", "/app/stores")
     as_customer(client, 87, cart={"1": 2, "13": 1})
@@ -176,8 +180,12 @@ def screens(client):
     new_order = one_value("SELECT MAX(order_id) AS id FROM Online_Order", ())
     yield app, "Orders", "/app/orders", visit(client, "GET", "/app/orders")
     yield app, "Order", f"/app/orders/{new_order}", visit(client, "GET", f"/app/orders/{new_order}")
-    as_customer(client, 17)  # Chiu Wei-Ting: order 4 is placed
-    yield app, "Order: Cancel order", "POST /app/orders/4/cancel", visit(client, "POST", "/app/orders/4/cancel")
+    # A second order, placed quietly, for the customer to cancel (the staff cancel sample order 3 below).
+    as_customer(client, 87, cart={"13": 1})
+    visit(client, "POST", "/app/checkout", data={"fulfilment": "Pickup", "address": "", "payment": "Cash"})
+    to_cancel = one_value("SELECT MAX(order_id) AS id FROM Online_Order", ())
+    yield app, "Order: Cancel order", f"POST /app/orders/{to_cancel}/cancel",\
+        visit(client, "POST", f"/app/orders/{to_cancel}/cancel")
     as_customer(client, 101)  # Kao Ting-Yu: no member card yet
     yield app, "Chat", "/app/chat", visit(client, "GET", "/app/chat")
     yield app, "Chat: Send", "POST /app/chat", visit(client, "POST", "/app/chat", data={

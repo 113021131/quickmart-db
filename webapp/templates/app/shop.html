@@ -38,46 +38,77 @@
       </ul>
     </nav>
 
-    <details class="filters"{% if max_price or in_stock or sort != "popular" %} open{% endif %}>
-      <summary>{{ icon("next") }}Filter and sort</summary>
-      <form method="get" action="{{ url_for('customer.shop') }}" class="filter-form">
+    {#- Without JavaScript, Apply sends the form. With it (customer.js), a change shows the new
+        list at once: the page asks for itself and swaps in the results, so nothing jumps. #}
+    <details class="filters" data-filters{% if filter_count %} open{% endif %}>
+      <summary>{{ icon("sliders") }}<span>Filters</span>
+        <span class="filter-count" data-filter-count{% if not filter_count %} hidden{% endif %}>{{ filter_count }}<span class="visually-hidden"> in use</span></span>
+        {{- icon("down") }}</summary>
+      <form method="get" action="{{ url_for('customer.shop') }}" class="filter-form" id="shop-filters">
         {%- for key in ("q", "category") if request.args.get(key) %}
         <input type="hidden" name="{{ key }}" value="{{ request.args.get(key) }}">
         {%- endfor %}
-        <label class="check">
-          <input type="checkbox" name="in_stock" value="1"{% if in_stock %} checked{% endif %} data-autosubmit>
-          <span>In stock at {{ store.store_name|store_short }}</span>
-        </label>
-        <label class="field">
-          <span class="field-label">Price</span>
-          <select name="price" data-autosubmit>
-            <option value="">Any price</option>
-            {%- for limit in (30, 50, 100) %}
-            <option value="{{ limit }}"{% if max_price == limit %} selected{% endif %}>NT${{ limit }} or less</option>
-            {%- endfor %}
-          </select>
-        </label>
-        <label class="field">
-          <span class="field-label">Sort by</span>
-          <select name="sort" data-autosubmit>
-            {%- for value, label in [("popular", "Popular at your store"), ("price", "Price, low to high"),
-                                     ("price_desc", "Price, high to low"), ("name", "Name, A to Z")] %}
-            <option value="{{ value }}"{% if sort == value %} selected{% endif %}>{{ label }}</option>
-            {%- endfor %}
-          </select>
-        </label>
+        <fieldset class="filter-group">
+          <legend>Availability</legend>
+          <label class="check">
+            <input type="checkbox" name="in_stock" value="1"{% if in_stock %} checked{% endif %}>
+            <span>In stock at {{ store.store_name|store_short }}</span>
+          </label>
+        </fieldset>
+        <fieldset class="filter-group">
+          <legend>Price</legend>
+          <label class="check">
+            <input type="radio" name="price" value=""{% if not price_label %} checked{% endif %}>
+            <span>Any price</span>
+          </label>
+          {%- for value, band in price_bands.items() %}
+          <label class="check">
+            <input type="radio" name="price" value="{{ value }}"{% if price == value %} checked{% endif %}>
+            <span>{{ band[0] }}</span>
+          </label>
+          {%- endfor %}
+          <div class="price-range">
+            <label><span class="visually-hidden">Lowest price in NT$</span>
+              <input type="number" name="min" value="{{ low if low is not none else '' }}" min="0" step="1" inputmode="numeric" placeholder="Min"></label>
+            <span aria-hidden="true">to</span>
+            <label><span class="visually-hidden">Highest price in NT$</span>
+              <input type="number" name="max" value="{{ high if high is not none else '' }}" min="0" step="1" inputmode="numeric" placeholder="Max"></label>
+            <button type="submit" class="btn btn-quiet">Go</button>
+          </div>
+        </fieldset>
         <noscript><button type="submit" class="btn btn-quiet">Apply</button></noscript>
+        {#- On a phone the list is below the filters: this closes them and goes to it. #}
+        <p class="filters-done"><a class="btn btn-primary" href="#results-title" data-filters-done>Show {{ products|length }} {{ "product" if products|length == 1 else "products" }}</a></p>
       </form>
     </details>
   </aside>
 
-  <section class="shop-results" aria-labelledby="results-title">
+  <section class="shop-results" aria-labelledby="results-title" data-shop-results>
     <div class="results-head">
-      <h2 id="results-title">
+      <h2 id="results-title" tabindex="-1">
         {%- if q %}{{ products|length }} {{ "product matches" if products|length == 1 else "products match" }} “{{ q }}”
         {%- else %}{{ products|length }} {{ "product" if products|length == 1 else "products" }}{% endif %}</h2>
-      {%- if filtered %}<a href="{{ url_for('customer.shop') }}">Clear filters</a>{% endif %}
+      <label class="sort-by">
+        <span>Sort by</span>
+        <select name="sort" form="shop-filters">
+          {%- for value, label in [("popular", "Popular at your store"), ("price", "Price, low to high"),
+                                   ("price_desc", "Price, high to low"), ("name", "Name, A to Z")] %}
+          <option value="{{ value }}"{% if sort == value %} selected{% endif %}>{{ label }}</option>
+          {%- endfor %}
+        </select>
+      </label>
     </div>
+    {%- if filter_count %}
+    <ul class="chips" aria-label="Filters in use">
+      {%- if in_stock %}
+      <li><a class="chip" href="{{ shop_url(in_stock=None) }}" data-shop-link>In stock<span class="visually-hidden">, remove this filter</span>{{ icon("close") }}</a></li>
+      {%- endif %}
+      {%- if price_label %}
+      <li><a class="chip" href="{{ shop_url(price=None, min=None, max=None) }}" data-shop-link>{{ price_label }}<span class="visually-hidden">, remove this filter</span>{{ icon("close") }}</a></li>
+      {%- endif %}
+      <li><a class="chips-clear" href="{{ shop_url(in_stock=None, price=None, min=None, max=None) }}" data-shop-link>Clear filters</a></li>
+    </ul>
+    {%- endif %}
     {%- if products %}
     <ul class="products">
       {%- for p in products %}
@@ -87,7 +118,9 @@
     {%- else %}
     <div class="empty-state">
       {{ icon("search") }}
-      <p>Nothing matches{% if q %} “{{ q }}”{% endif %} with these filters. Try part of a name, like “tea”, or <a href="{{ url_for('customer.shop') }}">see every product</a>.</p>
+      <p>Nothing matches{% if q %} “{{ q }}”{% endif %}{% if filter_count %} with these filters{% endif %}.
+        {%- if filter_count %} <a href="{{ shop_url(in_stock=None, price=None, min=None, max=None) }}" data-shop-link>Clear filters</a>, or try another price.
+        {%- else %} Try part of a name, like “tea”, or <a href="{{ url_for('customer.shop') }}">see every product</a>.{% endif %}</p>
     </div>
     {%- endif %}
   </section>

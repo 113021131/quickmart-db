@@ -4,7 +4,7 @@ Settings come from webapp/.env (see .env.example). The password never goes in co
 """
 import os
 import re
-from datetime import date, datetime
+from datetime import date, datetime, time, timedelta
 from pathlib import Path
 
 import pymysql
@@ -15,9 +15,10 @@ WEBAPP_DIR = Path(__file__).resolve().parent
 REPO_DIR = WEBAPP_DIR.parent
 load_dotenv(WEBAPP_DIR / ".env")
 
-# The sample data ends on 2026-11-30, so by default the app pretends that day is "today".
-# Set APP_TODAY= (empty) in .env to use the real date instead.
-DEFAULT_TODAY = "2026-11-30"
+# "Today" is the real date, so a sale made now lands on today and the older sales stay where
+# they are. APP_TODAY=2026-11-30 in .env pins "today" to a day instead (the tests and
+# sql_doc.py do that, so their numbers never change).
+DEFAULT_TODAY = ""
 
 
 def settings():
@@ -40,10 +41,34 @@ def app_today():
         raise ValueError(f"APP_TODAY in webapp/.env must be a date like 2026-11-30, not {value!r}.") from None
 
 
+def today_is_fixed():
+    """True when APP_TODAY pins "today" to a day, False when the app follows the real date."""
+    return bool(os.getenv("APP_TODAY", DEFAULT_TODAY).strip())
+
+
 def app_now():
-    """The app's "now": the app's today with the real clock time, so a sale or an order made
-    in the demo lands on 2026-11-30 like the rest of "today's" data."""
-    return datetime.combine(app_today(), datetime.now().time().replace(microsecond=0))
+    """The app's "now": the real date and time. With APP_TODAY pinned, that day with the real
+    clock time, so a sale made then lands on the same day as the rest of "today's" data."""
+    now = datetime.now().replace(microsecond=0)
+    return datetime.combine(app_today(), now.time()) if today_is_fixed() else now
+
+
+def sales_cutoff():
+    """Sales count only before this moment: the end of the current second. The database can
+    hold sales with a later time (database/add_december_sales.py adds sales up to 15 December),
+    and each one counts once the clock reaches it, so during a demo new sales keep coming in.
+    With APP_TODAY pinned, the end of that day: everything on "today" counts, nothing after."""
+    if today_is_fixed():
+        return datetime.combine(app_today() + timedelta(days=1), time.min)
+    return datetime.now().replace(microsecond=0) + timedelta(seconds=1)
+
+
+def sales_end(last_day):
+    """The end the SQL uses for sales up to and including last_day (sale_time < end): the start
+    of the next day, or sales_cutoff() when that comes first."""
+    day_after = last_day + timedelta(days=1)
+    cutoff = sales_cutoff()
+    return day_after if datetime.combine(day_after, time.min) <= cutoff else cutoff
 
 
 def connect(database=None, **overrides):

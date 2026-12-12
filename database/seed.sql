@@ -246,7 +246,7 @@ INSERT INTO Store_Stock (store_id, product_id, quantity, reorder_level) VALUES
 (1, 25, 38, 12),
 (1, 26, 9, 12),
 (1, 27, 1, 12),
-(1, 28, 29, 10),
+(1, 28, 28, 10),
 (1, 29, 36, 10),
 (1, 30, 35, 10),
 (1, 31, 13, 10),
@@ -272,7 +272,7 @@ INSERT INTO Store_Stock (store_id, product_id, quantity, reorder_level) VALUES
 (1, 51, 7, 3),
 (1, 52, 16, 3),
 (1, 53, 8, 3),
-(1, 54, 5, 3),
+(1, 54, 4, 3),
 (1, 55, 8, 3),
 (1, 56, 10, 3),
 (1, 57, 7, 3),
@@ -3826,7 +3826,10 @@ INSERT INTO Sale (sale_id, store_id, employee_id, member_id, sale_time, payment_
 (3291, 5, 20, NULL, '2026-11-30 09:11:01', 'LINE Pay'),
 (3292, 5, 19, 87, '2026-11-30 08:09:31', 'EasyCard'),
 (3293, 5, 17, NULL, '2026-11-30 07:47:29', 'EasyCard'),
-(3294, 5, 20, 85, '2026-11-30 19:14:10', 'EasyCard');
+(3294, 5, 20, 85, '2026-11-30 19:14:10', 'EasyCard'),
+(3295, 4, 13, 85, '2026-11-30 12:45:40', 'Credit Card'),
+(3296, 1, 1, 17, '2026-11-30 12:46:36', 'Cash'),
+(3297, 3, 9, 17, '2026-11-30 12:48:34', 'LINE Pay');
 
 INSERT INTO Sale_Item (sale_id, product_id, quantity, unit_price) VALUES
 (1, 10, 1, 55),
@@ -10092,7 +10095,13 @@ INSERT INTO Sale_Item (sale_id, product_id, quantity, unit_price) VALUES
 (3293, 2, 1, 22),
 (3293, 38, 1, 35),
 (3293, 33, 1, 45),
-(3294, 30, 1, 35);
+(3294, 30, 1, 35),
+(3295, 9, 1, 40),
+(3295, 33, 1, 40),
+(3296, 28, 1, 80),
+(3296, 54, 1, 62),
+(3297, 3, 2, 31),
+(3297, 15, 2, 31);
 
 INSERT INTO Restock_Order (restock_id, store_id, supplier_id, ordered_at, expected_at, received_at, status) VALUES
 (1, 1, 1, '2026-10-16 11:52:00', '2026-10-19 11:52:00', '2026-10-19 09:52:00', 'Received'),
@@ -10697,9 +10706,10 @@ INSERT INTO Customer (customer_id, name, email, password_hash, member_id, create
 
 INSERT INTO Online_Order (order_id, customer_id, store_id, fulfilment, delivery_address, delivery_fee, payment_method, status, placed_at, ready_at, cancelled_at, sale_id) VALUES
 (1, 103, 2, 'Delivery', 'No. 18, Lane 5, Shuguang Rd., Wufeng Dist., Taichung', 60, 'Cash', 'Cancelled', '2026-11-29 21:10:55', NULL, '2026-11-29 21:25:12', NULL),
-(2, 85, 4, 'Pickup', NULL, 0, 'Credit Card', 'Ready', '2026-11-30 07:20:03', '2026-11-30 07:41:26', NULL, NULL),
+(2, 85, 4, 'Pickup', NULL, 0, 'Credit Card', 'Completed', '2026-11-30 07:20:03', '2026-11-30 07:41:26', NULL, 3295),
 (3, 102, 1, 'Pickup', NULL, 0, 'Cash', 'Placed', '2026-11-30 07:52:10', NULL, NULL, NULL),
-(4, 17, 3, 'Delivery', 'No. 100, Wenhua Rd., Xitun Dist., Taichung', 0, 'LINE Pay', 'Placed', '2026-11-30 08:05:42', NULL, NULL, NULL);
+(4, 17, 3, 'Delivery', 'No. 100, Wenhua Rd., Xitun Dist., Taichung', 0, 'LINE Pay', 'Completed', '2026-11-30 08:05:42', '2026-11-30 12:48:31', NULL, 3297),
+(5, 17, 1, 'Pickup', NULL, 0, 'Cash', 'Completed', '2026-11-30 12:44:55', '2026-11-30 12:45:51', NULL, 3296);
 
 INSERT INTO Online_Order_Item (order_id, product_id, quantity, unit_price) VALUES
 (1, 23, 2, 39),
@@ -10709,7 +10719,9 @@ INSERT INTO Online_Order_Item (order_id, product_id, quantity, unit_price) VALUE
 (3, 10, 1, 55),
 (3, 38, 1, 35),
 (4, 3, 2, 31),
-(4, 15, 2, 31);
+(4, 15, 2, 31),
+(5, 28, 1, 80),
+(5, 54, 1, 62);
 
 INSERT INTO Chat_Message (message_id, customer_id, employee_id, body, sent_at, read_at) VALUES
 (1, 17, NULL, 'Do online orders earn points too?', '2026-11-29 18:30:14', '2026-11-29 18:33:00'),

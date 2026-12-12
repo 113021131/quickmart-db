@@ -7,14 +7,14 @@ from html.parser import HTMLParser
 import pytest
 
 PAGES = {
-    "/": "Dashboard",
     "/checkout": "Checkout",
+    "/online-orders": "Online orders",
+    "/customer-service": "Customer service",
     "/restock": "Restock alerts",
+    "/": "Dashboard",
     "/reports": "Reports",
     "/bought-together": "Bought together",
     "/suppliers-members": "Suppliers & members",
-    "/online-orders": "Online orders",
-    "/customer-service": "Customer service",
 }
 GREEN_TEA = 2  # store 1 has 32, reorder level 24: selling 10 puts it on Restock alerts
 
@@ -181,7 +181,7 @@ def test_time_of_day_grid_shows_each_winner(client):
             cells.append(" ".join(f'{w["top_category"]} {w["units_sold"]} units' for w in winners) or "–")
         expected.append([store] + cells)
     assert p.tables["time-of-day-grid"] == expected
-    assert expected[0][1:3] == ["Coffee & Tea 82 units", "Ready Meals 92 units"]
+    assert expected[0][1:3] == ["Coffee & Tea 82 units", "Ready Meals 93 units"]
 
 
 def test_time_of_day_grid_colors_follow_the_category(client):
@@ -217,6 +217,21 @@ def test_store_filter_on_restock(client):
     assert len(p.tables["restock-alerts"]) == report["row_count"] and "AND ss.store_id = 3" in report["sql"]
 
 
+def test_a_category_opens_to_its_products(client):
+    """Profit by category: each category is a button; its products are rows under it,
+    hidden until it is pressed, and they add up to the category's row."""
+    html = get_html(client, "/reports")
+    toggle = re.search(r'<button type="button" class="row-toggle" aria-expanded="false" data-opens="([^"]+)"\s+'
+                       r'aria-controls="([^"]+)">Coffee &amp; Tea</button>', html)
+    key, controls = toggle.groups()
+    rows = re.findall(rf'<tr class="detail-row" id="([^"]+)" data-detail-of="{key}" hidden>\s*'
+                      r'<th scope="row" class="detail-name">([^<]+)</th>\s*<td class="num">([\d,]+)</td>', html)
+    assert [r[0] for r in rows] == controls.split()           # the button names the rows it opens
+    assert sum(int(r[2].replace(",", "")) for r in rows) == 153  # Coffee & Tea at the first store: 153 sold
+    assert rows[0][1] == "Iced Americano (L)"                 # the most profitable product first
+    assert "Press a category to see its products." in html
+
+
 def test_date_filters_keep_their_values(client):
     html = get_html(client, "/reports?start=2026-10-01&end=2026-10-31&store_id=2")
     assert 'name="start" value="2026-10-01"' in html and 'name="end" value="2026-10-31"' in html
@@ -224,6 +239,64 @@ def test_date_filters_keep_their_values(client):
     assert "'2026-10-01'" in report["sql"] and "'2026-11-01'" in report["sql"]
     assert len(Page(html).tables["profit-by-category"]) == report["row_count"]
     assert selected(Page(html).selects["store_id"]) == ["2"]
+
+
+def test_no_date_after_today(client):
+    """Nothing has happened after today (2026-11-30 in the tests), so the date fields stop
+    there, and a later day says why it has no sales."""
+    html = get_html(client, "/?day=2026-12-11")
+    assert 'max="2026-11-30"' in html
+    assert "Fri 11 Dec 2026 is after today, Mon 30 Nov 2026, so it has no sales yet." in unescape(html)
+    assert "is after today" not in unescape(get_html(client, "/"))
+    for path in ("/reports", "/restock", "/bought-together", "/suppliers-members"):
+        dates = re.findall(r'<input type="date"[^>]*>', get_html(client, path))
+        assert dates and all('max="2026-11-30"' in d for d in dates), path
+
+
+def test_the_real_date_is_the_default(monkeypatch):
+    from datetime import date, datetime, timedelta
+    from db import app_now, app_today, today_is_fixed
+    monkeypatch.setenv("APP_TODAY", "")
+    assert not today_is_fixed() and app_today() == date.today()
+    assert abs(datetime.now() - app_now()) < timedelta(seconds=5)
+    monkeypatch.setenv("APP_TODAY", "2026-11-30")
+    assert today_is_fixed() and app_today() == date(2026, 11, 30) and app_now().date() == date(2026, 11, 30)
+
+
+def test_a_day_without_sales_offers_the_latest_day(client, monkeypatch):
+    monkeypatch.setenv("APP_TODAY", "2026-12-11")      # eleven days after the sample data ends
+    html = get_html(client, "/?store_id=2")
+    assert "No sales on Fri 11 Dec 2026 yet at QuickMart Wufeng Center." in " ".join(unescape(html).split())
+    assert "The latest were on Mon 30 Nov 2026." in unescape(html)
+    assert 'href="/?store_id=2&amp;day=2026-11-30">Show Mon 30 Nov 2026</a>' in html
+    assert 'id="day-live" data-live' in html                          # today keeps itself up to date
+    assert 'href="/?store_id=2&amp;day=2026-12-10"' in html and "Next day" not in html
+
+
+def test_a_past_day_steps_back_and_forward_and_stays_still(client):
+    html = get_html(client, "/?day=2026-11-29")
+    assert 'href="/?day=2026-11-28"' in html and 'href="/?day=2026-11-30"' in html
+    assert 'id="day-live">' in html and "No sales on" not in html      # a past day doesn't refresh
+    assert "data-live" not in get_html(client, "/restock?as_of=2026-11-29")
+    assert 'id="restock-live" data-live' in get_html(client, "/restock")
+
+
+@pytest.mark.parametrize("path, anchor", [("/reports?store_id=2", ""), ("/bought-together", ""),
+                                          ("/suppliers-members", "#members")])
+def test_quick_dates(client, path, anchor):
+    html = unescape(get_html(client, path))
+    links = re.findall(r'<a href="([^"]+)"( aria-current="true")?>([^<]+)</a>',
+                       html[html.index('class="quick-dates"'):])[:4]
+    keep = "store_id=2&" if "store_id" in path else ""
+    base = path.split("?")[0]
+    assert [(href, label) for href, _, label in links] == [
+        (f"{base}?{keep}start=2026-11-24&end=2026-11-30{anchor}", "Last 7 days"),
+        (f"{base}?{keep}start=2026-11-01&end=2026-11-30{anchor}", "This month"),
+        (f"{base}?{keep}start=2026-10-01&end=2026-10-31{anchor}", "Last month"),
+        (f"{base}?{keep}start=2026-01-01&end=2026-11-30{anchor}", "This year"),
+    ]
+    current = [label for _, mark, label in links if mark]
+    assert current == ([] if base == "/bought-together" else ["This month"])  # Bought together: Oct-Nov
 
 
 def test_number_filters(client):
@@ -300,6 +373,17 @@ def test_checkout_page_lists_the_stores_products(client):
     cashiers = [o["value"] for o in p.selects["employee_id"]]
     assert cashiers == [str(e["employee_id"]) for e in api(client, "/api/stores/1/employees")["rows"]]
     assert p.selects["member_id"][0]["value"] == "" and len(p.selects["member_id"]) == 101
+
+
+def test_checkout_page_can_scan_barcodes(client):
+    """checkout.js adds a product when its whole barcode is scanned (13 digits and Enter), so
+    every row carries its barcode, and no two rows have the same one (UNIQUE in schema.sql)."""
+    html = get_html(client, "/checkout")
+    barcodes = [r["data-barcode"] for r in Page(html).products]
+    assert len(barcodes) == len(set(barcodes)) == 60
+    assert all(re.fullmatch(r"\d{13}", b) for b in barcodes)
+    assert 'id="product-search"' in html and "data-scan-status" in html
+    assert "Scan a barcode, or press + to add a product." in html
 
 
 def test_checkout_page_for_another_store(client):

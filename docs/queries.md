@@ -17,7 +17,7 @@ The dates are fixed to the sample data: "today" = 2026-11-30 and "this month" = 
 | Q7 | Employee ranking | Who handled the most revenue in each store? | 4 | COUNT(DISTINCT), RANK() OVER | Cashiers rank first at every store |
 | Q8 | Slow-moving stock | What is sitting unsold, and how much money is tied up in it? | 6 | LEFT JOIN to a subquery, COALESCE | USB-C cables at 3 stores: NT$8,250 tied up |
 
-**Suggested 3 to present: Q1, Q3, Q4.** They use three different techniques (a LEFT JOIN to a subquery, calculated sums, a self-join). Q5 is a good swap; see its note below.
+**The 3 we present: Q1, Q2, Q4.** They use three different techniques (a LEFT JOIN to a subquery, a window function over a CTE, a self-join). Q5 is a good swap; see its note below.
 
 ## How each one works
 
@@ -49,12 +49,22 @@ The dates are fixed to the sample data: "today" = 2026-11-30 and "this month" = 
 | QuickMart Asia University | Mala Hot Pot Noodles | 1 | 12 | 1 | FormosaSnack Co. | 24 |
 | QuickMart Dali | Fresh Milk 936ml | 2 | 10 | 4 | Mountain Dairy Co. | 22 |
 
+**Q2** (Asia University store, 5 of 25 rows: one per time band)
+
+| store_name | time_band | top_category | units_sold |
+|---|---|---|---|
+| QuickMart Asia University | 1 Morning (06-10) | Coffee & Tea | 82 |
+| QuickMart Asia University | 2 Lunch (10-14) | Ready Meals | 93 |
+| QuickMart Asia University | 3 Afternoon (14-17) | Beverages | 30 |
+| QuickMart Asia University | 4 Evening (17-21) | Ready Meals | 57 |
+| QuickMart Asia University | 5 Night (21-06) | Snacks | 29 |
+
 **Q3** (Asia University store, first 4 of 8 categories)
 
 | category_name | units_sold | revenue | cost | profit | margin_pct |
 |---|---|---|---|---|---|
 | Coffee & Tea | 153 | 8435.00 | 2556.00 | 5879.00 | 69.7 |
-| Ready Meals | 224 | 11965.00 | 7038.00 | 4927.00 | 41.2 |
+| Ready Meals | 225 | 12045.00 | 7093.00 | 4952.00 | 41.1 |
 | Beverages | 182 | 4805.00 | 2820.00 | 1985.00 | 41.3 |
 | Bakery | 74 | 2895.00 | 1543.00 | 1352.00 | 46.7 |
 
@@ -65,8 +75,8 @@ The dates are fixed to the sample data: "today" = 2026-11-30 and "this month" = 
 | Rice Ball Tuna | Tea Egg | 77 |
 | Latte (M) | Croissant | 71 |
 | Green Tea 600ml | Chicken Bento | 70 |
-| Americano (M) | Ham & Egg Sandwich | 66 |
-| Cola 600ml | Potato Chips Original | 60 |
+| Americano (M) | Ham & Egg Sandwich | 67 |
+| Cola 600ml | Potato Chips Original | 61 |
 
 **Q5** (all 7 suppliers)
 

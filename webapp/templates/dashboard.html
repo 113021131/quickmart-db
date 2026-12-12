@@ -4,14 +4,35 @@
 {% block content %}
 <div class="page-head">
   <h1>Dashboard</h1>
-  <p class="lede">Sales on {{ day|long_date }}, {{ store.store_name if store else "all stores" }}.</p>
+  <p class="lede">Sales on {{ day|long_date }}, {{ store.store_name if store else "all stores" }}.{% if day == today %} This page updates by itself.{% endif %}</p>
 </div>
 
 <form class="filters" method="get" action="{{ url_for('pages.dashboard') }}">
   {{ date_field("day", "Day", day) }}
   {{ store_select(stores, store) }}
   <button class="btn" type="submit">Show</button>
+  <span class="day-step">
+    <a class="btn" href="{{ this_page_with(day=day_before.isoformat()) }}" aria-label="Previous day, {{ day_before|long_date }}"><span aria-hidden="true">‹</span> Previous day</a>
+    {%- if day_after %}
+    <a class="btn" href="{{ this_page_with(day=day_after.isoformat()) }}" aria-label="Next day, {{ day_after|long_date }}">Next day <span aria-hidden="true">›</span></a>
+    {%- endif %}
+    {%- if day != today %}
+    <a class="btn" href="{{ this_page_with(day=None) }}">Today</a>
+    {%- endif %}
+  </span>
 </form>
+
+{%- if day > today %}
+<p class="notice notice-warning">{{ day|long_date }} is after today, {{ today|long_date }}, so it has no sales yet.
+  <a href="{{ this_page_with(day=None) }}">Show today</a></p>
+{%- endif %}
+
+{#- Today's numbers keep themselves up to date (live.js): a sale at any till shows up here. #}
+<div id="day-live"{% if day == today %} data-live{% endif %}>
+{%- if latest %}
+<p class="notice notice-info">No sales on {{ day|long_date }}{% if day == today %} yet{% endif %}{% if store %} at {{ store.store_name }}{% endif %}.
+  The latest were on {{ latest|long_date }}. <a href="{{ this_page_with(day=latest.isoformat()) }}">Show {{ latest|long_date }}</a></p>
+{%- endif %}
 
 <section class="tiles" aria-label="Totals for {{ day|long_date }}">
   <div class="tile">
@@ -36,7 +57,6 @@
 <section class="card" id="by-hour">
   <div class="card-head">
     <h2>Revenue by hour</h2>
-    <p class="sub">NT$ taken in each hour of {{ day|long_date }}. Point at a column, or use the arrow keys, to see its checkouts.</p>
   </div>
   {% if chart.empty %}
   <p class="empty-box">No sales on this day{% if store %} at {{ store.store_name }}{% endif %}.</p>
@@ -86,7 +106,6 @@
 <section class="card" id="per-store">
   <div class="card-head">
     <h2>Sales per store</h2>
-    <p class="sub">Checkouts, units, revenue and profit on {{ day|long_date }}. The totals above add up these rows.</p>
   </div>
   {{ data_table(data.totals, [
       col("store_name", "Store"),
@@ -96,4 +115,5 @@
       col("profit", "Profit", "money"),
   ], id="store-totals") }}
 </section>
+</div>
 {% endblock %}

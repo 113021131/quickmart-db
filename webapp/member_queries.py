@@ -2,7 +2,8 @@
 card and picks on customer.py's home screen): one member's card, points, receipts, stores.
 
 Every query is limited to the signed-in member with WHERE ... member_id = %(member_id)s,
-so a member can only ever see their own purchases.
+so a member can only ever see their own purchases. And every query counts only sales before
+%(cutoff)s (db.sales_cutoff(), now): a sale whose time hasn't come yet isn't on the card.
 
 Points are not stored anywhere. They are counted from the receipts: every NT$50 in one
 purchase earns 1 point (FLOOR(total / 50)), so a NT$120 purchase earns 2 points.
@@ -11,7 +12,7 @@ Each function returns db.run_query()'s result plus a title, so a screen can show
 """
 from datetime import timedelta
 
-from db import run_query
+from db import run_query, sales_cutoff, sales_end
 
 NT_PER_POINT = 50
 
@@ -45,6 +46,7 @@ WITH my_sales AS (
     FROM Sale s
     JOIN Sale_Item si ON si.sale_id = s.sale_id
     WHERE s.member_id = %(member_id)s
+      AND s.sale_time < %(cutoff)s
     GROUP BY s.member_id, s.sale_id
 )
 SELECT m.member_id, m.name, m.phone, m.joined_at,
@@ -55,7 +57,7 @@ FROM Member m
 LEFT JOIN my_sales ms ON ms.member_id = m.member_id
 WHERE m.member_id = %(member_id)s
 GROUP BY m.member_id, m.name, m.phone, m.joined_at""",
-                  {"member_id": member_id, "nt_per_point": NT_PER_POINT})
+                  {"member_id": member_id, "nt_per_point": NT_PER_POINT, "cutoff": sales_cutoff()})
 
 
 def months(conn, member_id, today):
@@ -79,7 +81,7 @@ SELECT YEAR(sale_time)                         AS year,
 FROM my_sales
 GROUP BY YEAR(sale_time), MONTH(sale_time)
 ORDER BY year, month""", {"member_id": member_id, "start": first_of_last,
-                          "end": today + timedelta(days=1), "nt_per_point": NT_PER_POINT})
+                          "end": sales_end(today), "nt_per_point": NT_PER_POINT})
 
 
 # ---------------------------------------------------------------- products
@@ -93,12 +95,15 @@ WITH mine AS (
     FROM Sale s
     JOIN Sale_Item si ON si.sale_id = s.sale_id
     WHERE s.member_id = %(member_id)s
+      AND s.sale_time < %(cutoff)s
 ),
 pairs AS (
     SELECT a.product_id AS my_product, b.product_id AS new_product, COUNT(*) AS times_together
     FROM Sale_Item a
     JOIN Sale_Item b ON b.sale_id = a.sale_id AND b.product_id <> a.product_id
-    WHERE a.product_id IN (SELECT product_id FROM mine)
+    JOIN Sale      s ON s.sale_id = a.sale_id
+    WHERE s.sale_time < %(cutoff)s
+      AND a.product_id IN (SELECT product_id FROM mine)
       AND b.product_id NOT IN (SELECT product_id FROM mine)
     GROUP BY a.product_id, b.product_id
 ),
@@ -115,7 +120,7 @@ JOIN Product p  ON p.product_id  = best.new_product
 JOIN Product mp ON mp.product_id = best.my_product
 WHERE best.rn = 1
 ORDER BY best.times_together DESC, p.product_name
-LIMIT %(limit)s""", {"member_id": member_id, "limit": limit})
+LIMIT %(limit)s""", {"member_id": member_id, "limit": limit, "cutoff": sales_cutoff()})
 
 
 
@@ -134,14 +139,17 @@ FROM Sale s
 JOIN Store     st ON st.store_id = s.store_id
 JOIN Sale_Item si ON si.sale_id  = s.sale_id
 WHERE s.member_id = %(member_id)s
+  AND s.sale_time < %(cutoff)s
 GROUP BY s.sale_id, s.sale_time, st.store_name, s.payment_method
 ORDER BY s.sale_time DESC, s.sale_id DESC
-{limit_line}""", {"member_id": member_id, "nt_per_point": NT_PER_POINT, "limit": limit})
+{limit_line}""", {"member_id": member_id, "nt_per_point": NT_PER_POINT, "limit": limit,
+                    "cutoff": sales_cutoff()})
 
 
 def receipt(conn, member_id, sale_id):
     """One receipt: where and when, and what was bought. Both queries also check that the
     sale is this member's, so changing the number in the address shows nobody else's."""
+    cutoff = sales_cutoff()
     head = _query(conn, "The receipt: store, time and cashier", """
 SELECT s.sale_id, s.sale_time, s.payment_method,
        st.store_name, st.address, st.city,
@@ -149,8 +157,9 @@ SELECT s.sale_id, s.sale_time, s.payment_method,
 FROM Sale s
 JOIN Store    st ON st.store_id   = s.store_id
 JOIN Employee e  ON e.employee_id = s.employee_id
-WHERE s.sale_id = %(sale_id)s AND s.member_id = %(member_id)s""",
-                  {"sale_id": sale_id, "member_id": member_id})
+WHERE s.sale_id = %(sale_id)s AND s.member_id = %(member_id)s
+  AND s.sale_time < %(cutoff)s""",
+                  {"sale_id": sale_id, "member_id": member_id, "cutoff": cutoff})
     items = _query(conn, "The receipt: what you bought", """
 SELECT p.product_name, si.quantity, si.unit_price,
        si.quantity * si.unit_price AS amount
@@ -158,7 +167,8 @@ FROM Sale_Item si
 JOIN Sale    s ON s.sale_id    = si.sale_id
 JOIN Product p ON p.product_id = si.product_id
 WHERE si.sale_id = %(sale_id)s AND s.member_id = %(member_id)s
-ORDER BY p.product_name""", {"sale_id": sale_id, "member_id": member_id})
+  AND s.sale_time < %(cutoff)s
+ORDER BY p.product_name""", {"sale_id": sale_id, "member_id": member_id, "cutoff": cutoff})
     return head, items
 
 
@@ -172,8 +182,9 @@ SELECT st.store_id, st.store_name, st.district, st.city, st.address, st.open_24h
        MAX(s.sale_time)  AS last_visit
 FROM Store st
 LEFT JOIN Sale s ON s.store_id = st.store_id AND s.member_id = %(member_id)s
+                AND s.sale_time < %(cutoff)s
 GROUP BY st.store_id, st.store_name, st.district, st.city, st.address, st.open_24h
-ORDER BY visits DESC, last_visit DESC, st.store_id""", {"member_id": member_id})
+ORDER BY visits DESC, last_visit DESC, st.store_id""", {"member_id": member_id, "cutoff": sales_cutoff()})
 
 
 def spending_by_category(conn, member_id, start, end):
@@ -190,7 +201,7 @@ WHERE s.member_id = %(member_id)s
   AND s.sale_time >= %(start)s AND s.sale_time < %(end)s
 GROUP BY c.category_id, c.category_name
 ORDER BY spent DESC, c.category_name""",
-                  {"member_id": member_id, "start": start, "end": end + timedelta(days=1)})
+                  {"member_id": member_id, "start": start, "end": sales_end(end)})
 
 
 def shopping_times(conn, member_id):
@@ -200,5 +211,6 @@ SELECT {TIME_BANDS} AS time_band,
        COUNT(*) AS visits
 FROM Sale s
 WHERE s.member_id = %(member_id)s
+  AND s.sale_time < %(cutoff)s
 GROUP BY time_band
-ORDER BY time_band""", {"member_id": member_id})
+ORDER BY time_band""", {"member_id": member_id, "cutoff": sales_cutoff()})

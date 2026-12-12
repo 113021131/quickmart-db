@@ -1,10 +1,10 @@
 {% extends "base.html" %}
-{% from "_macros.html" import data_table, store_select, date_field, qtag, stock_flag %}
+{% from "_macros.html" import data_table, store_select, date_field, stock_flag %}
 {% block title %}Restock alerts{% endblock %}
 {% block content %}
 <div class="page-head">
   <h1>Restock alerts</h1>
-  <p class="lede">What is running out, and what is not selling, {{ store.store_name if store else "at every store" }}, as of {{ as_of|long_date }}.</p>
+  <p class="lede">What to order, and what isn't selling, {{ store.store_name if store else "at every store" }}, on {{ as_of|long_date }}.{% if as_of == today %} This page updates by itself.{% endif %}</p>
 </div>
 
 <form class="filters" method="get" action="{{ url_for('pages.restock') }}">
@@ -13,13 +13,12 @@
   <button class="btn" type="submit">Show</button>
 </form>
 
+{#- As of today, the lists keep themselves up to date (live.js): a sale can put a product on them. #}
+<div id="restock-live"{% if as_of == today %} data-live{% endif %}>
 <section class="card" id="alerts">
   <div class="card-head">
-    <h2>At or below the reorder level {{ qtag("Q1") }}</h2>
-    <p class="sub">
-      {{ alerts.row_count|num }} product{{ "" if alerts.row_count == 1 else "s" }} to restock.
-      Suggested order = twice the reorder level, plus the last 7 days' sales, minus what is left.
-    </p>
+    <h2>Products to restock</h2>
+    <p class="sub">{{ alerts.row_count|num }} product{{ "" if alerts.row_count == 1 else "s" }} at or below the reorder level. Order the amount in the last column.</p>
   </div>
   {%- if alerts.rows %}
   <ul class="flag-key" aria-label="How urgent">
@@ -43,11 +42,8 @@
 
 <section class="card" id="slow-moving">
   <div class="card-head">
-    <h2>Slow-moving stock {{ qtag("Q8") }}</h2>
-    <p class="sub">
-      The opposite: on the shelf, but 2 or fewer sold in the 30 days up to {{ as_of|long_date }}.
-      Sorted by the money tied up in it (stock × cost); the top 15.
-    </p>
+    <h2>Not selling</h2>
+    <p class="sub">On the shelf, but 2 or fewer sold in the last 30 days. The most money on the shelf first.</p>
   </div>
   {{ data_table(slow, [
       col("store_name", "Store"),
@@ -55,7 +51,8 @@
       col("category_name", "Category"),
       col("in_stock", "In stock", "num"),
       col("sold_last_30_days", "Sold, last 30 days", "num"),
-      col("money_tied_up", "Money tied up", "money", bar="bar"),
+      col("money_tied_up", "Value on the shelf", "money", bar="bar"),
   ], numbered=True, id="slow-moving-stock", empty="Everything on the shelf is selling.") }}
 </section>
+</div>
 {% endblock %}

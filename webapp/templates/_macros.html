@@ -7,7 +7,11 @@
    group:    a column whose value starts a new group (e.g. "store_name"); it becomes a
              heading row instead of a column
    numbered: add a # column (1, 2, 3, ...) #}
-{% macro data_table(report, columns, group=None, numbered=False, id=None, empty="No rows for these filters.") %}
+{#- details: optional rows to show under a row when it is opened, keyed by
+    (row[group], row[detail_col]); detail_col becomes a button that opens them, and in
+    the rows under it that column shows detail_label (the product name). #}
+{% macro data_table(report, columns, group=None, numbered=False, id=None, empty="No rows for these filters.",
+                    details=None, detail_col=None, detail_label=None) %}
 {%- set shown = columns|rejectattr("key", "equalto", group)|list if group else columns -%}
 {%- set width = shown|length + (1 if numbered else 0) -%}
 {%- set flagged = shown|selectattr("fmt", "equalto", "restock")|first -%}
@@ -28,12 +32,33 @@
       {%- set ns.group_value = row[group] %}
       {%- endif %}
       {%- set level = stock_level(row.in_stock, row.reorder_level) if flagged else None %}
+      {%- set kids = details.get((row[group], row[detail_col]), []) if details else [] %}
+      {%- set key = id ~ "-" ~ loop.index %}
       <tr data-row{% if level %} class="stock-{{ level }}"{% endif %}>
         {%- if numbered %}<td class="num">{{ loop.index }}</td>{% endif %}
         {%- for c in shown %}
-        <td class="{{ c.fmt }}{% if c.strong %} strong{% endif %}{% if c.bar %} has-bar{% endif %}">{{ cell(row, c, report.rows, value_widths.get(c.key)) }}</td>
+        <td class="{{ c.fmt }}{% if c.strong %} strong{% endif %}{% if c.bar %} has-bar{% endif %}">
+          {%- if kids and c.key == detail_col -%}
+          <button type="button" class="row-toggle" aria-expanded="false" data-opens="{{ key }}"
+                  aria-controls="{% for k in kids %}{{ key }}-{{ loop.index }}{{ " " if not loop.last }}{% endfor %}">{{ cell(row, c, report.rows) }}</button>
+          {%- else -%}
+          {{ cell(row, c, report.rows, value_widths.get(c.key)) }}
+          {%- endif -%}
+        </td>
         {%- endfor %}
       </tr>
+      {%- for k in kids %}
+      <tr class="detail-row" id="{{ key }}-{{ loop.index }}" data-detail-of="{{ key }}" hidden>
+        {%- if numbered %}<td></td>{% endif %}
+        {%- for c in shown %}
+        {%- if c.key == detail_col %}
+        <th scope="row" class="detail-name">{{ k[detail_label] }}</th>
+        {%- else %}
+        <td class="{{ c.fmt }}{% if c.bar %} has-bar{% endif %}">{{ cell(k, c, kids, value_widths.get(c.key)) }}</td>
+        {%- endif %}
+        {%- endfor %}
+      </tr>
+      {%- endfor %}
       {%- else %}
       <tr><td class="empty" colspan="{{ width }}">{{ empty }}</td></tr>
       {%- endfor %}
@@ -71,10 +96,20 @@
 {% endmacro %}
 
 
+{#- Last 7 days · This month · Last month · This year: one click sets From and To. #}
+{% macro quick_date_links(start, end, anchor=None) %}
+<nav class="quick-dates" aria-label="Quick dates">
+  {%- for label, s, e in quick_dates() %}
+  <a href="{{ this_page_with(start=s.isoformat(), end=e.isoformat(), _anchor=anchor) }}"{% if s == start and e == end %} aria-current="true"{% endif %}>{{ label }}</a>
+  {%- endfor %}
+</nav>
+{% endmacro %}
+
 {% macro date_field(name, label, value) %}
 <label class="field">
   <span class="field-label">{{ label }}</span>
-  <input type="date" name="{{ name }}" value="{{ value.isoformat() }}" required>
+  {#- No day after today: nothing has happened yet then. #}
+  <input type="date" name="{{ name }}" value="{{ value.isoformat() }}" max="{{ app_today().isoformat() }}" required>
 </label>
 {% endmacro %}
 
@@ -98,5 +133,3 @@
 {%- endif -%}
 {% endmacro %}
 
-
-{% macro qtag(number) %}<span class="qtag" title="Query {{ number }} in queries/queries.sql">{{ number }}</span>{% endmacro %}

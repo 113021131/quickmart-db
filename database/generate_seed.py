@@ -360,34 +360,58 @@ for name, created in non_members:
 member_of = {c[0]: c[4] for c in customers}
 
 # ---------------------------------------------------------------- customer app: online orders
-# Only open and cancelled orders: a completed order would need a new Sale, and the sales
-# above must stay exactly as they are. Store_Stock is the stock after these orders took
-# their items off the shelf (an order reserves its items when it is placed).
+# An order reserves its items when it is placed: Store_Stock above is the shelf after
+# orders 1 to 4 took theirs, and order 5 takes its own below. A completed order was handed
+# over at the counter and became a Sale, with the member price paid. These sales come
+# after the generated ones (sale_id 3295 on), so the sales above stay exactly as they are.
 MEMBER_PRICE_PCT = 90      # members pay 90% of the price, rounded down to a whole dollar
 DELIVERY_FEE = 60          # NT$; free for members
 order_specs = [
-    # customer, store, fulfilment, address, payment, status, placed, ready, cancelled, items
+    # customer, store, fulfilment, address, payment, status, placed, ready, cancelled, items,
+    # handed over (sale time, cashier) for a completed order
     (102, 1, "Pickup", None, "Cash", "Placed",
-     datetime(2026, 11, 30, 7, 52, 10), None, None, [("Latte (M)", 1), ("Croissant", 1)]),
-    (17, 3, "Delivery", "No. 100, Wenhua Rd., Xitun Dist., Taichung", "LINE Pay", "Placed",
-     datetime(2026, 11, 30, 8, 5, 42), None, None, [("Potato Chips Original", 2), ("Cola 600ml", 2)]),
-    (85, 4, "Pickup", None, "Credit Card", "Ready",
+     datetime(2026, 11, 30, 7, 52, 10), None, None, [("Latte (M)", 1), ("Croissant", 1)], None),
+    (17, 3, "Delivery", "No. 100, Wenhua Rd., Xitun Dist., Taichung", "LINE Pay", "Completed",
+     datetime(2026, 11, 30, 8, 5, 42), datetime(2026, 11, 30, 12, 48, 31), None,
+     [("Potato Chips Original", 2), ("Cola 600ml", 2)], (datetime(2026, 11, 30, 12, 48, 34), 9)),
+    (85, 4, "Pickup", None, "Credit Card", "Completed",
      datetime(2026, 11, 30, 7, 20, 3), datetime(2026, 11, 30, 7, 41, 26), None,
-     [("Ham & Egg Sandwich", 1), ("Americano (M)", 1)]),
+     [("Ham & Egg Sandwich", 1), ("Americano (M)", 1)], (datetime(2026, 11, 30, 12, 45, 40), 13)),
     (103, 2, "Delivery", "No. 18, Lane 5, Shuguang Rd., Wufeng Dist., Taichung", "Cash", "Cancelled",
      datetime(2026, 11, 29, 21, 10, 55), None, datetime(2026, 11, 29, 21, 25, 12),
-     [("Braised Beef Noodles", 2), ("Tea Egg", 2)]),
+     [("Braised Beef Noodles", 2), ("Tea Egg", 2)], None),
+    (17, 1, "Pickup", None, "Cash", "Completed",
+     datetime(2026, 11, 30, 12, 44, 55), datetime(2026, 11, 30, 12, 45, 51), None,
+     [("Chicken Bento", 1), ("Face Masks x10", 1)], (datetime(2026, 11, 30, 12, 46, 36), 1)),
 ]
-online_orders, online_order_items = [], []
-for oid, (cust, store_id, how, address, pay, status, placed, ready, cancelled, items) in \
+TAKES_ITS_ITEMS = {5}      # the orders whose items still come off Store_Stock here
+online_orders, online_order_items, handed_over = [], [], []
+for oid, (cust, store_id, how, address, pay, status, placed, ready, cancelled, items, handover) in \
         enumerate(sorted(order_specs, key=lambda o: o[6]), start=1):
     is_member = member_of[cust] is not None
     fee = DELIVERY_FEE if how == "Delivery" and not is_member else 0
-    online_orders.append((oid, cust, store_id, how, address, fee, pay, status, placed, ready, cancelled, None))
+    lines = []
     for name, qty in sorted(items, key=lambda i: prod_id_by_name[i[0]]):
         price = prod_by_id[prod_id_by_name[name]][5]
         paid = price * MEMBER_PRICE_PCT // 100 if is_member else price
+        lines.append((prod_id_by_name[name], qty, paid))
         online_order_items.append((oid, prod_id_by_name[name], qty, paid))
+    online_orders.append([oid, cust, store_id, how, address, fee, pay, status, placed, ready, cancelled, None])
+    if oid in TAKES_ITS_ITEMS:
+        for pid, qty, _ in lines:
+            i = next(i for i, row in enumerate(store_stock) if row[:2] == (store_id, pid))
+            s_id, p_id, q, rl = store_stock[i]
+            store_stock[i] = (s_id, p_id, q - qty, rl)
+    if handover:
+        handed_over.append((handover, oid, cust, store_id, pay, lines))
+
+# The completed orders' sales, numbered in the order they were handed over.
+for (sale_time, cashier), oid, cust, store_id, pay, lines in sorted(handed_over):
+    assert next(e for e in employees if e[0] == cashier)[1] == store_id   # a cashier of that store
+    sales.append((sid, store_id, cashier, member_of[cust], sale_time, pay))
+    sale_items += [(sid, pid, qty, paid) for pid, qty, paid in lines]
+    online_orders[oid - 1][11] = sid
+    sid += 1
 
 # ---------------------------------------------------------------- customer app: chats
 warmers = next(q for (s_id, p_id, q, rl) in store_stock

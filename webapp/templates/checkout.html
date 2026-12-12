@@ -3,17 +3,22 @@
 {% block title %}Checkout{% endblock %}
 {% block scripts %}<script src="{{ url_for('static', filename='checkout.js') }}" defer></script>{% endblock %}
 {% block content %}
-<div class="page-head">
-  <h1>Checkout</h1>
-  <p class="lede">Ring up a sale at {{ store.store_name }}. Completing it saves the sale and lowers the stock in one transaction.</p>
+{#- Two columns: the title and the products on the left, the sale on the right from the top. #}
+<div class="pos-page">
+<div class="pos-head">
+<div class="page-head page-head-row">
+  <div>
+    <h1>Checkout</h1>
+    <p class="lede">Ring up a sale at {{ store.store_name }}.</p>
+  </div>
+  <form class="filters" id="store-form" method="get" action="{{ url_for('pages.checkout') }}">
+    {{ store_select(stores, store, all_label=None, autosubmit=False) }}
+    <button class="btn" type="submit">Switch store</button>
+  </form>
 </div>
 
-<form class="filters" id="store-form" method="get" action="{{ url_for('pages.checkout') }}">
-  {{ store_select(stores, store, all_label=None, autosubmit=False) }}
-  <button class="btn" type="submit">Switch store</button>
-</form>
-
 <noscript><p class="notice notice-critical">The checkout needs JavaScript. Turn it on in your browser and reload the page.</p></noscript>
+</div>
 
 <form id="checkout-form" class="pos" novalidate autocomplete="off"
       data-store-id="{{ store.store_id }}"
@@ -23,7 +28,7 @@
     <div class="card-head card-head-row">
       <div>
         <h2 id="products-title">Products</h2>
-        <p class="sub">Everything {{ store.store_name }} stocks. Use + and − or type a quantity.</p>
+        <p class="sub scan-status" data-scan-status aria-live="polite">Scan a barcode, or press + to add a product.</p>
       </div>
       <label class="search">
         <span class="visually-hidden">Find a product</span>
@@ -70,6 +75,7 @@
   </section>
 
   <aside class="card pos-sale" id="sale" aria-labelledby="sale-title">
+    <div class="pos-sale-body">
     <h2 id="sale-title">Current sale</h2>
     <label class="field">
       <span class="field-label">Cashier</span>
@@ -80,21 +86,22 @@
       </select>
     </label>
     {% if not employees %}<p class="notice notice-critical">This store has no employees, so it can't make a sale.</p>{% endif %}
-    <div class="field">
-      <label class="field-label" for="member-card">Member card</label>
-      <input id="member-card" type="text" autocomplete="off" spellcheck="false"
-             aria-describedby="member-card-note" data-member-card>
-      <p class="field-note" id="member-card-note" data-member-card-note>Scan the barcode in the member app, or type the number under it.</p>
-    </div>
-    <label class="field">
-      <span class="field-label">Member</span>
-      <select name="member_id">
-        <option value="">Walk-in customer (no member)</option>
-        {%- for m in members %}
-        <option value="{{ m.member_id }}" data-name="{{ m.name }}" data-card="{{ member_number(m.member_id) }}">{{ m.name }} · {{ m.phone }}</option>
-        {%- endfor %}
-      </select>
-    </label>
+    <fieldset class="field member-box">
+      <legend class="field-label">Member <span class="optional">(optional)</span></legend>
+      <div class="member-inner">
+        <label class="sub-label" for="member-card">Scan or type the card number</label>
+        <input id="member-card" type="text" autocomplete="off" spellcheck="false"
+               aria-describedby="member-card-note" data-member-card>
+        <p class="field-note" id="member-card-note" data-member-card-note></p>
+        <label class="sub-label" for="member-pick">or choose by name</label>
+        <select id="member-pick" name="member_id">
+          <option value="">Walk-in customer (no member)</option>
+          {%- for m in members %}
+          <option value="{{ m.member_id }}" data-name="{{ m.name }}" data-card="{{ member_number(m.member_id) }}">{{ m.name }} · {{ m.phone }}</option>
+          {%- endfor %}
+        </select>
+      </div>
+    </fieldset>
     <fieldset class="field">
       <legend class="field-label">Payment</legend>
       <div class="segmented">
@@ -105,17 +112,22 @@
     </fieldset>
 
     <div class="cart" aria-live="polite">
-      <p class="cart-empty" data-cart-empty>No products yet. Press + next to a product to add it.</p>
+      <p class="cart-empty" data-cart-empty>No products yet. Scan a barcode, or press + next to a product.</p>
       <ul class="cart-lines" data-cart-lines></ul>
-      <p class="cart-total"><span>Total</span><strong data-cart-total>NT$0</strong></p>
     </div>
-    <p class="notice notice-critical" data-message role="alert" hidden></p>
-    <button type="submit" class="btn btn-primary btn-block" data-submit disabled>Complete sale</button>
-    <p class="last-sale" data-last-sale hidden>
-      Last sale <span data-last-sale-text></span> · <button type="button" class="link-button" data-open-receipt>View receipt</button>
-    </p>
+    </div>
+    {#- The total and the button stay at the bottom of the panel; only the part above scrolls. #}
+    <div class="pos-sale-foot">
+      <p class="cart-total" aria-live="polite"><span>Total</span><strong data-cart-total>NT$0</strong></p>
+      <p class="notice notice-critical" data-message role="alert" hidden></p>
+      <button type="submit" class="btn btn-primary btn-block" data-submit disabled>Complete sale</button>
+      <p class="last-sale" data-last-sale hidden>
+        Last sale <span data-last-sale-text></span> · <button type="button" class="link-button" data-open-receipt>View receipt</button>
+      </p>
+    </div>
   </aside>
 </form>
+</div>
 
 <dialog class="receipt" id="receipt" aria-labelledby="receipt-title">
   <div class="receipt-body" data-receipt-body></div>

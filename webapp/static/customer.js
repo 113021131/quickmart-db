@@ -5,7 +5,8 @@
    - The cart's + / − / remove buttons: the cart updates in place, the focus stays put.
    - Check out: the address field and the total follow the choice of pickup or delivery.
    - Log in: Show/Hide password, and "Fill in" for the demo accounts.
-   - Shop: the "In stock" box filters at once; on a computer the filters start open.
+   - Shop: a filter or sort shows the new list at once, without loading the page again;
+     on a computer the filters start open.
    - Chat: Send without reloading (Enter sends on a computer, Shift+Enter is a new line).
    - Home: arrows and dots for the rows that scroll sideways (banners, shelves).
    - The Categories menu closes on Escape or a click outside it.
@@ -278,15 +279,106 @@
 
   // ---------------------------------------------------------------- shop filters
 
-  for (const box of document.querySelectorAll("input[type=checkbox][data-autosubmit]")) {
-    box.addEventListener("change", () => {
-      if (box.form.requestSubmit) box.form.requestSubmit();
-      else box.form.submit();
+  // Ticking a filter, picking a sort or taking a filter away shows the new list at once:
+  // the page asks the server for itself with the new filters and swaps in the results. The rest
+  // of the page stays where it is, and the address changes, so a reload or a shared link shows
+  // the same list. If anything goes wrong, the browser simply loads that address.
+  const shopForm = document.getElementById("shop-filters");
+  if (shopForm && window.fetch && window.DOMParser) {
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let asking = null;  // the request on its way, stopped if another change comes first
+
+    const filterAddress = () => {
+      const kept = new URLSearchParams();
+      for (const [key, value] of new FormData(shopForm)) {  // the Sort menu too (form="shop-filters")
+        if (value && !(key === "sort" && value === "popular")) kept.append(key, value);
+      }
+      const query = kept.toString();
+      return addressOf(shopForm) + (query ? `?${query}` : "");
+    };
+
+    const showList = async (address) => {
+      const results = document.querySelector("[data-shop-results]");
+      if (asking) asking.abort();
+      asking = new AbortController();
+      results.setAttribute("aria-busy", "true");
+      let page;
+      try {
+        const response = await fetch(address, { signal: asking.signal, credentials: "same-origin" });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        page = new DOMParser().parseFromString(await response.text(), "text/html");
+      } catch (error) {
+        if (error.name !== "AbortError") window.location.assign(address);
+        return;
+      }
+      const fresh = page.querySelector("[data-shop-results]");
+      if (!fresh) {
+        window.location.assign(address);
+        return;
+      }
+      const focused = results.contains(document.activeElement) ? document.activeElement : null;
+      results.replaceWith(fresh);
+      history.replaceState(history.state, "", address);
+      document.title = page.title;
+
+      // The filters match the new list (a chip that was taken away unticks its box).
+      const twin = page.getElementById("shop-filters");
+      for (const box of shopForm.querySelectorAll("input[type=checkbox], input[type=radio]")) {
+        const same = twin && twin.querySelector(`input[name="${box.name}"][value="${CSS.escape(box.value)}"]`);
+        box.checked = Boolean(same && same.checked);
+      }
+      for (const field of shopForm.querySelectorAll("input[type=number]")) {  // 60 to 20 comes back as 20 to 60
+        const same = twin && twin.querySelector(`input[name="${field.name}"]`);
+        if (same && document.activeElement !== field) field.value = same.value;
+      }
+      for (const part of ["[data-filter-count]", "[data-filters-done]"]) {  // "2 in use", "Show 24 products"
+        const old = document.querySelector(part);
+        const changed = page.querySelector(part);
+        if (old && changed) old.textContent = changed.textContent;
+        if (old && changed) old.hidden = changed.hidden;
+      }
+
+      // Keep the keyboard where it was: on the Sort menu, or on the heading if a chip went away.
+      if (focused) {
+        const again = focused.name && fresh.querySelector(`[name="${focused.name}"]`);
+        (again || fresh.querySelector("#results-title")).focus();
+      }
+      announce(fresh.querySelector("#results-title").textContent.trim());
+      // The page doesn't move, so you can tick another box straight away.
+    };
+
+    shopForm.addEventListener("submit", (event) => {
+      event.preventDefault();
+      showList(filterAddress());
+    });
+    document.addEventListener("change", (event) => {  // the Sort menu belongs to the form too
+      const field = event.target;
+      if (field.form !== shopForm) return;
+      // A price range to pick and one typed in are either-or.
+      if (field.name === "price") shopForm.querySelectorAll("input[type=number]").forEach((f) => { f.value = ""; });
+      if (field.type === "number") shopForm.querySelectorAll("input[name=price]").forEach((r) => { r.checked = false; });
+      showList(filterAddress());
+    });
+    document.addEventListener("click", (event) => {  // "Show 24 products" on a phone
+      const done = event.target.closest("a[data-filters-done]");
+      if (!done) return;
+      event.preventDefault();
+      const panel = done.closest("details");
+      if (panel) panel.open = false;
+      const heading = document.getElementById("results-title");
+      heading.scrollIntoView({ block: "start", behavior: still.matches ? "auto" : "smooth" });
+      heading.focus({ preventScroll: true });
+    });
+    document.addEventListener("click", (event) => {  // the chips and "Clear filters"
+      const link = event.target.closest("a[data-shop-link]");
+      if (!link || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      showList(link.href);
     });
   }
 
   // On a computer the filters have room in the side column: open them.
-  const filters = document.querySelector("details.filters");
+  const filters = document.querySelector("details[data-filters]");
   const wide = window.matchMedia("(min-width: 900px)");
   if (filters && wide.matches) filters.open = true;
 

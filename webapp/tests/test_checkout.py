@@ -76,6 +76,29 @@ def test_demo_story_sale_puts_product_on_restock_alerts(client, conn):
     assert revenue_after == revenue_before + sale["total"]
 
 
+def test_with_the_real_date_a_new_sale_lands_on_today_and_old_days_stay(client, monkeypatch):
+    """APP_TODAY empty (the app's default): the sale is saved with the real date and time,
+    today's dashboard shows it, and the sample days keep their own numbers."""
+    from datetime import date, datetime, timedelta
+    monkeypatch.setenv("APP_TODAY", "")
+    today = date.today().isoformat()
+    old_day = client.get("/api/dashboard?day=2026-11-30").get_json()["totals"]["rows"]
+    before = client.get("/api/dashboard").get_json()["totals"]["rows"]
+
+    res = post(client, items=[{"product_id": 10, "quantity": 2}])
+    assert res.status_code == 201, res.get_json()
+    sale = res.get_json()
+    saved = datetime.fromisoformat(sale["sale_time"])
+    assert saved.date().isoformat() == today and abs(datetime.now() - saved) < timedelta(minutes=1)
+
+    after = client.get("/api/dashboard").get_json()["totals"]["rows"]
+    assert sum(r["checkouts"] for r in after) == sum(r["checkouts"] for r in before) + 1
+    assert sum(r["revenue"] for r in after) == sum(r["revenue"] for r in before) + sale["total"]
+    assert client.get("/api/dashboard?day=2026-11-30").get_json()["totals"]["rows"] == old_day
+    page = client.get("/").get_data(as_text=True)
+    assert 'id="day-live" data-live' in page and "No sales on" not in page
+
+
 def test_sale_rows_are_saved(client, conn):
     res = post(client, member_id=5, payment_method="LINE Pay",
                items=[{"product_id": 10, "quantity": 2}, {"product_id": 38, "quantity": 1}])
@@ -94,7 +117,7 @@ def test_sale_rows_are_saved(client, conn):
     assert sale["total"] == 2 * 55 + 35
 
 
-def test_show_sql_lists_the_whole_transaction(client):
+def test_show_sql_lists_the_whole_transaction(client, reset_db):     # it makes a real sale
     sql = post(client, items=[{"product_id": 1, "quantity": 1}]).get_json()["sql"]
     order = ["START TRANSACTION;", "FOR UPDATE OF ss", "INSERT INTO Sale ", "INSERT INTO Sale_Item",
              "UPDATE Store_Stock", "COMMIT;"]

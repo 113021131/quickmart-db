@@ -10,7 +10,7 @@ the parameters used. The JSON API returns all of it, SQL included.
 """
 from datetime import timedelta
 
-from db import run_query
+from db import run_query, sales_end
 
 
 def _store_filter(alias, store_id):
@@ -25,8 +25,9 @@ def _report(conn, query_id, title, sql, params):
 
 
 def _day_range(start, end):
-    """Inclusive dates -> the half-open range the SQL uses: start <= sale_time < end + 1 day."""
-    return {"start": start, "end": end + timedelta(days=1)}
+    """Inclusive dates -> the half-open range the SQL uses: start <= sale_time < end + 1 day.
+    The end stops at now (db.sales_end): a sale whose time hasn't come yet doesn't count."""
+    return {"start": start, "end": sales_end(end)}
 
 
 # ---------------------------------------------------------------- default periods
@@ -40,6 +41,29 @@ def this_and_last_month(today):
     """1st of last month up to today. With the sample data: 2026-10-01 to 2026-11-30."""
     first_of_this = today.replace(day=1)
     return (first_of_this - timedelta(days=1)).replace(day=1), today
+
+
+def quick_dates(today):
+    """The Quick dates links above a report: (label, start, end), both days included."""
+    first_of_this = today.replace(day=1)
+    last_of_last = first_of_this - timedelta(days=1)
+    return [
+        ("Last 7 days", today - timedelta(days=6), today),
+        ("This month", first_of_this, today),
+        ("Last month", last_of_last.replace(day=1), last_of_last),
+        ("This year", today.replace(month=1, day=1), today),
+    ]
+
+
+def latest_sale_day(conn, up_to, store_id=None):
+    """The last day with a sale, on or before up_to (at one store, or any). None if there's none.
+    The dashboard offers it when the day it shows has no sales."""
+    at_store = "\n  AND store_id = %(store_id)s" if store_id else ""
+    rows = run_query(conn, f"""
+SELECT DATE(MAX(sale_time)) AS day
+FROM Sale
+WHERE sale_time < %(end)s{at_store}""", {"end": sales_end(up_to), "store_id": store_id})["rows"]
+    return rows[0]["day"]
 
 
 # ---------------------------------------------------------------- Q1-Q8
@@ -132,6 +156,32 @@ GROUP BY st.store_name, c.category_name
 ORDER BY st.store_name, profit DESC"""
     params = _day_range(start, end) | {"store_id": store_id}
     return _report(conn, "Q3", "Profit by category and store", sql, params)
+
+
+def profit_by_product(conn, start, end, store_id=None):
+    """Q3 in detail: the same numbers for each product, so a category can be opened to see
+    which of its products make the profit. Adding up a category's products gives its Q3 row."""
+    sql = f"""
+SELECT st.store_name,
+       c.category_name,
+       p.product_name,
+       SUM(si.quantity)                                          AS units_sold,
+       SUM(si.quantity * si.unit_price)                          AS revenue,
+       SUM(si.quantity * p.unit_cost)                            AS cost,
+       SUM(si.quantity * (si.unit_price - p.unit_cost))          AS profit,
+       ROUND(100 * SUM(si.quantity * (si.unit_price - p.unit_cost))
+                 / SUM(si.quantity * si.unit_price), 1)          AS margin_pct
+FROM Sale s
+JOIN Store     st ON st.store_id   = s.store_id
+JOIN Sale_Item si ON si.sale_id    = s.sale_id
+JOIN Product   p  ON p.product_id  = si.product_id
+JOIN Category  c  ON c.category_id = p.category_id
+WHERE s.sale_time >= %(start)s AND s.sale_time < %(end)s
+  {_store_filter("s", store_id)}
+GROUP BY st.store_name, c.category_name, p.product_id, p.product_name
+ORDER BY st.store_name, c.category_name, profit DESC, p.product_name"""
+    params = _day_range(start, end) | {"store_id": store_id}
+    return _report(conn, "Q3 detail", "Profit by product, within each category", sql, params)
 
 
 def bought_together(conn, start, end, min_times=20, limit=10):

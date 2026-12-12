@@ -37,12 +37,11 @@ import customer_actions as actions
 import customer_queries as cq
 import member_queries as mq
 import reports
-from db import app_now, app_today, get_db
+from db import app_now, app_today, get_db, sales_cutoff
 
 bp = Blueprint("customer", __name__, url_prefix="/app")
 
 SEARCH_MAX = 100                  # characters kept from a search box
-PRICE_LIMITS = (30, 50, 100)      # the "Price" filter: NT$30 or less, ...
 DEMO_PASSWORD = "quickmart"       # every sample account's password (database/generate_seed.py)
 
 
@@ -290,19 +289,29 @@ def shop():
     category = next((c for c in g.categories if c["category_id"] == category_id), None)
     if category_id is not None and category is None:
         abort(404, f"There's no category {category_id} in the shop.")
-    max_price = _arg_int("price")
-    if max_price not in PRICE_LIMITS:
-        max_price = None
+    # The price: a range typed in (?min=20&max=60, whole NT$) or else one of the ranges to pick.
+    low, high = _arg_int("min"), _arg_int("max")
+    if low is not None and high is not None and low > high:
+        low, high = high, low
+    price = request.args.get("price", "")
+    if price not in cq.PRICE_BANDS or low is not None or high is not None:
+        price = ""
     sort = request.args.get("sort", "popular")
     if sort not in cq.SORTS:
         sort = "popular"
     in_stock = request.args.get("in_stock") == "1"
     found = cq.products(conn, store["store_id"], app_today(), q=q, category_id=category_id,
-                        max_price=max_price, in_stock=in_stock, sort=sort)
+                        price_band=price or None, price_from=low, price_to=high,
+                        in_stock=in_stock, sort=sort)
+    price_label = (cq.PRICE_BANDS[price][0] if price
+                   else f"NT${low} to {high}" if low is not None and high is not None
+                   else f"NT${low} and up" if low is not None
+                   else f"Up to NT${high}" if high is not None else "")
     return render_template("app/shop.html", store=store, q=q, category=category,
-                           categories=g.categories, max_price=max_price, sort=sort,
+                           categories=g.categories, price=price, price_bands=cq.PRICE_BANDS,
+                           low=low, high=high, price_label=price_label, sort=sort,
                            in_stock=in_stock, products=found["rows"],
-                           filtered=bool(q or category or max_price or in_stock))
+                           filter_count=int(in_stock) + int(bool(price_label)))
 
 
 @bp.get("/shop/<int:product_id>")
@@ -336,21 +345,27 @@ def stores():
                            next_page=safe_next(request.args.get("next"), "customer.stores"))
 
 
-SHOP_ARGS = ("q", "category", "price", "in_stock", "sort")
+SHOP_ARGS = ("q", "category", "in_stock", "price", "min", "max", "sort")
 
 
 @bp.app_template_global()
 def shop_url(**changes):
     """The Shop's address with the current filters, some of them changed:
-    shop_url(category=3) keeps the search, price and sort, and picks Snacks."""
-    args = {key: value for key, value in request.args.items() if key in SHOP_ARGS}
+    shop_url(category=3) keeps the search, filters and sort, and picks Snacks;
+    shop_url(price=None) drops the price. A value can also be a list (it repeats in the address)."""
+    args = {key: values for key, values in request.args.lists() if key in SHOP_ARGS}
     args.update(changes)
-    return url_for("customer.shop", **{k: v for k, v in args.items() if v not in (None, "", False)})
+    kept = {}
+    for key, value in args.items():
+        values = [v for v in (value if isinstance(value, list) else [value]) if v not in (None, "", False)]
+        if values:
+            kept[key] = values
+    return url_for("customer.shop", **kept)
 
 
 def _arg_int(name):
     raw = request.args.get(name, "").strip()
-    return int(raw) if raw.isdigit() and len(raw) < 10 else None
+    return int(raw) if raw.isdigit() and len(raw) < 7 else None
 
 
 # ---------------------------------------------------------------- cart and checkout
@@ -574,7 +589,7 @@ def demo_accounts(conn):
     return cq._query(conn, "Demo accounts to try", """
 (SELECT c.name, c.email, c.member_id, COUNT(s.sale_id) AS purchases
  FROM Customer c
- JOIN Sale s ON s.member_id = c.member_id
+ JOIN Sale s ON s.member_id = c.member_id AND s.sale_time < %(cutoff)s
  GROUP BY c.customer_id, c.name, c.email, c.member_id
  ORDER BY purchases DESC, c.customer_id
  LIMIT 2)
@@ -583,7 +598,7 @@ UNION ALL
  FROM Customer c
  WHERE c.member_id IS NULL
  ORDER BY c.customer_id
- LIMIT 1)""", {})
+ LIMIT 1)""", {"cutoff": sales_cutoff()})
 
 
 # ---------------------------------------------------------------- formats for the templates
