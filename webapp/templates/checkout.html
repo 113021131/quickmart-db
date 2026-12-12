@@ -9,7 +9,6 @@
 <div class="page-head page-head-row">
   <div>
     <h1>Checkout</h1>
-    <p class="lede">Ring up a sale at {{ store.store_name }}.</p>
   </div>
   <form class="filters" id="store-form" method="get" action="{{ url_for('pages.checkout') }}">
     {{ store_select(stores, store, all_label=None, autosubmit=False) }}

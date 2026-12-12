@@ -4,7 +4,7 @@
 {% block content %}
 <div class="page-head">
   <h1>Dashboard</h1>
-  <p class="lede">Sales on {{ day|long_date }}, {{ store.store_name if store else "all stores" }}.{% if day == today %} This page updates by itself.{% endif %}</p>
+  <p class="lede">Sales on {{ day|long_date }}, {{ store.store_name if store else "all stores" }}.</p>
 </div>
 
 <form class="filters" method="get" action="{{ url_for('pages.dashboard') }}">

@@ -97,7 +97,11 @@ def rows(conn, sql, params=None):
 # ---------------------------------------------------------------- what the sample data shows
 
 def learn(conn):
-    """The patterns of the October-November sales, as weights to pick from."""
+    """The patterns of the October-November sales, as weights to pick from.
+
+    The random picks depend on the order of the weights, and without ORDER BY MySQL may return
+    the same rows in another order next time. So every list that is picked from has a fixed order:
+    the order in which its rows first appear in Sale."""
     span = {"start": LEARN_FROM, "end": LEARN_UNTIL}
     p = {"stores": {}, "employees": defaultdict(dict), "hours": defaultdict(dict),
          "lines": defaultdict(lambda: defaultdict(dict))}
@@ -107,21 +111,24 @@ SELECT s.store_id, DAYOFWEEK(s.sale_time) IN (1, 7) AS weekend,
        COUNT(*) / COUNT(DISTINCT DATE(s.sale_time)) AS per_day
 FROM Sale s
 WHERE s.sale_time >= %(start)s AND s.sale_time < %(end)s
-GROUP BY s.store_id, weekend""", span):
+GROUP BY s.store_id, weekend
+ORDER BY s.store_id, weekend""", span):
         p["stores"].setdefault(r["store_id"], {})["weekend" if r["weekend"] else "weekday"] = float(r["per_day"])
 
     for r in rows(conn, """
 SELECT s.store_id, HOUR(s.sale_time) AS hour, COUNT(*) AS n
 FROM Sale s
 WHERE s.sale_time >= %(start)s AND s.sale_time < %(end)s
-GROUP BY s.store_id, HOUR(s.sale_time)""", span):
+GROUP BY s.store_id, HOUR(s.sale_time)
+ORDER BY MIN(s.sale_id)""", span):
         p["hours"][r["store_id"]][r["hour"]] = r["n"]
 
     for r in rows(conn, """
 SELECT s.store_id, s.employee_id, COUNT(*) AS n
 FROM Sale s
 WHERE s.sale_time >= %(start)s AND s.sale_time < %(end)s
-GROUP BY s.store_id, s.employee_id""", span):
+GROUP BY s.store_id, s.employee_id
+ORDER BY MIN(s.sale_id)""", span):
         p["employees"][r["store_id"]][r["employee_id"]] = r["n"]
 
     # Which products a store sells in each part of the day: how many checkouts had them.
@@ -130,7 +137,8 @@ SELECT s.store_id, HOUR(s.sale_time) AS hour, si.product_id, COUNT(*) AS n
 FROM Sale s
 JOIN Sale_Item si ON si.sale_id = s.sale_id
 WHERE s.sale_time >= %(start)s AND s.sale_time < %(end)s
-GROUP BY s.store_id, HOUR(s.sale_time), si.product_id""", span):
+GROUP BY s.store_id, HOUR(s.sale_time), si.product_id
+ORDER BY MIN(s.sale_id), si.product_id""", span):
         lines = p["lines"][r["store_id"]][band(r["hour"])]
         lines[r["product_id"]] = lines.get(r["product_id"], 0) + r["n"]
 
@@ -147,7 +155,9 @@ GROUP BY member_id""", span)}
                     for m in rows(conn, "SELECT member_id FROM Member ORDER BY member_id")}
     p["payments"] = {r["payment_method"]: r["n"] for r in rows(conn, """
 SELECT payment_method, COUNT(*) AS n FROM Sale
-WHERE sale_time >= %(start)s AND sale_time < %(end)s GROUP BY payment_method""", span)}
+WHERE sale_time >= %(start)s AND sale_time < %(end)s
+GROUP BY payment_method
+ORDER BY MIN(sale_id)""", span)}
 
     p["products"] = {r["product_id"]: r for r in rows(conn, """
 SELECT product_id, product_name, category_id, supplier_id, unit_price, unit_cost FROM Product""")}
