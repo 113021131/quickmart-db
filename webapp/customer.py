@@ -204,6 +204,11 @@ def cart_count():
     return sum(get_cart().values())
 
 
+def cart_quantity(product_id):
+    """How many of one product are in the cart: 0 if none."""
+    return get_cart().get(product_id, 0)
+
+
 def cart_lines(conn, cart, store):
     """The cart's products with what this customer pays, and the totals."""
     found = cq.cart_products(conn, list(cart), store["store_id"]) if cart else None
@@ -404,9 +409,10 @@ def change_cart(conn):
         abort(404, f"There's no product {product_id} in the shop.")
     name = found["rows"][0]["product_name"]
     limit = actions.MAX_PER_PRODUCT
+    adding = action == "add" or (action == "set" and quantity > 0)
+    if adding and product_id not in cart and len(cart) >= actions.MAX_LINES:
+        abort(400, f"Your cart can hold {actions.MAX_LINES} different products. Check out first.")
     if action == "add":
-        if product_id not in cart and len(cart) >= actions.MAX_LINES:
-            abort(400, f"Your cart can hold {actions.MAX_LINES} different products. Check out first.")
         new = min(cart.get(product_id, 0) + max(quantity, 1), limit)
         message = (f"Added {name}. You have the most you can order of it: {limit}."
                    if new == limit else f"Added {name} to your cart.")
@@ -751,6 +757,7 @@ def store_short(name):
 
 
 # For the templates. Globals, not a context processor, so imported macros can use them too.
-for _name, _value in {"csrf_token": csrf_token, "cart_count": cart_count, "is_member": is_member,
+for _name, _value in {"csrf_token": csrf_token, "cart_count": cart_count, "cart_quantity": cart_quantity,
+                      "max_per_product": actions.MAX_PER_PRODUCT, "is_member": is_member,
                       "member_price": cq.member_price, "delivery_fee": cq.DELIVERY_FEE}.items():
     bp.add_app_template_global(_value, _name)

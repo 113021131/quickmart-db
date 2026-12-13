@@ -33,14 +33,15 @@
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <input type="hidden" name="product_id" value="{{ p.product_id }}">
         <input type="hidden" name="next" value="{{ request.path }}">
-        <label class="field qty-field">
-          <span class="field-label">Quantity</span>
-          <select name="quantity">
-            {%- for n in range(1, [20, here.in_stock]|min + 1) %}
-            <option value="{{ n }}">{{ n }}</option>
-            {%- endfor %}
-          </select>
-        </label>
+        {%- set most = [max_per_product, here.in_stock]|min %}
+        <div class="field qty-field">
+          <label class="field-label" for="quantity">Quantity</label>
+          <div class="qty-picker" data-qty-picker>
+            <button type="button" class="step-btn" data-pick="less" aria-label="One less" aria-controls="quantity" disabled>{{ icon("minus") }}</button>
+            <input id="quantity" name="quantity" type="number" inputmode="numeric" min="1" max="{{ most }}" value="1" required>
+            <button type="button" class="step-btn" data-pick="more" aria-label="One more" aria-controls="quantity"{% if most <= 1 %} disabled{% endif %}>{{ icon("plus") }}</button>
+          </div>
+        </div>
         <button type="submit" class="btn btn-primary">{{ icon("cart") }}Add to cart</button>
       </form>
       <p class="buy-note">{{ icon("bag") }}Pick it up at {{ store.store_name|store_short }}, or have it delivered.</p>
@@ -81,7 +82,6 @@
 <section class="block with-it" aria-labelledby="with-title">
   <div class="block-head">
     <h2 id="with-title">Often bought with it</h2>
-    <p>In the same purchase, by other shoppers</p>
   </div>
   <ul class="products products-row">
     {%- for w in with_it %}

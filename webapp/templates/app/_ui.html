@@ -130,15 +130,31 @@
 {%- endmacro %}
 
 
-{# "Add" puts one in the cart. Without JavaScript the form reloads the page at the product;
-   with it (customer.js), the cart count changes in place. #}
-{% macro add_form(p, label="Add", wide=False, anchor=None) -%}
-<form class="add-form" method="post" action="{{ url_for('customer.cart') }}" data-add>
-  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-  <input type="hidden" name="product_id" value="{{ p.product_id }}">
-  <input type="hidden" name="next" value="{{ request.full_path.rstrip('?') }}#{{ anchor or 'p-' ~ p.product_id }}">
-  <button type="submit" class="btn-add{% if wide %} btn-add-wide{% endif %}" aria-label="{{ label }} {{ p.product_name }} to cart">{{ icon("plus") }}<span>{{ label }}</span></button>
-</form>
+{# "Add" puts one in the cart. Once the product is there, Add turns into − 1 +: how many
+   are in the cart, to change in place; − at 1 (a bin) takes it out, + stops at what the
+   store has (20 at most). Both are plain forms: without JavaScript they reload the page at
+   the product; customer.js sends them in the background and switches between the two. #}
+{% macro cart_control(p, anchor=None) -%}
+{%- set q = cart_quantity(p.product_id) %}
+{%- set most = [max_per_product, p.in_stock or 0]|min %}
+{%- set back = request.full_path.rstrip("?") ~ "#" ~ (anchor or "p-" ~ p.product_id) %}
+<div class="cart-control" data-cart-control="{{ p.product_id }}" data-name="{{ p.product_name }}" data-most="{{ most }}" data-qty="{{ q }}">
+  <form class="add-form" method="post" action="{{ url_for('customer.cart') }}" data-add{% if q %} hidden{% endif %}>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="product_id" value="{{ p.product_id }}">
+    <input type="hidden" name="next" value="{{ back }}">
+    <button type="submit" class="btn-add" aria-label="Add {{ p.product_name }} to cart">{{ icon("plus") }}<span>Add</span></button>
+  </form>
+  <form class="step-form" method="post" action="{{ url_for('customer.cart') }}" data-step-form role="group" aria-label="{{ p.product_name }} in your cart"{% if not q %} hidden{% endif %}>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="product_id" value="{{ p.product_id }}">
+    <input type="hidden" name="action" value="set">
+    <input type="hidden" name="next" value="{{ back }}">
+    <button type="submit" class="step-btn" name="quantity" value="{{ q - 1 }}" data-step="less" aria-label="{{ ('Remove ' ~ p.product_name ~ ' from cart') if q == 1 else ('One less ' ~ p.product_name) }}">{{ icon("minus") }}{{ icon("remove") }}</button>
+    <span class="step-qty" data-step-number>{{ q }}</span>
+    <button type="submit" class="step-btn" name="quantity" value="{{ q + 1 }}" data-step="more" aria-label="One more {{ p.product_name }}"{% if q >= most %} disabled{% endif %}>{{ icon("plus") }}</button>
+  </form>
+</div>
 {%- endmacro %}
 
 
@@ -160,7 +176,7 @@
   {{ price(p) }}
   <div class="product-foot">
     {{ stock_line(p.in_stock, p.reorder_level) }}
-    {%- if p.in_stock %}{{ add_form(p, anchor=prefix ~ "p-" ~ p.product_id) }}{% endif %}
+    {%- if p.in_stock %}{{ cart_control(p, anchor=prefix ~ "p-" ~ p.product_id) }}{% endif %}
   </div>
 </li>
 {%- endmacro %}

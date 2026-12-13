@@ -1,5 +1,5 @@
 {% extends "app/base.html" %}
-{% from "app/_ui.html" import icon, card_face, product_card, product_art, order_link, price, add_form, logo_mark %}
+{% from "app/_ui.html" import icon, card_face, product_card, product_art, order_link, price, cart_control, logo_mark %}
 {% block title %}Home{% endblock %}
 
 {#- A shelf: a heading, then a tinted band with a poster and a row of products that
@@ -115,7 +115,6 @@
 {%- call shelf("popular", "Popular at " ~ store.store_name|store_short, popular, "qm", url_for('customer.shop')) %}
   <p class="poster-kicker">Last 30 days</p>
   <p class="poster-title">Sold most at this store</p>
-  <p class="poster-text">Everything here is in stock now.</p>
   {%- if popular %}{{ product_art(popular[0].category_id, popular[0].product_name) }}{% endif %}
 {%- endcall %}
 {%- if not popular %}
@@ -126,7 +125,6 @@
 {%- call shelf("now", band_name ~ " favorites", right_now, now_category.category_id, url_for('customer.shop', category=now_category.category_id), "now-") %}
   <p class="poster-kicker">Right now</p>
   <p class="poster-title">{{ now_category.category_name }} sells best here in the {{ "night" if band_name == "Night" else band_name|lower }}</p>
-  <p class="poster-text">From what this store sold at this time of day.</p>
   {{ product_art(now_category.category_id) }}
 {%- endcall %}
 {%- endif %}
@@ -146,7 +144,7 @@
         <div class="pair-item">
           <a class="pair-link" href="{{ url_for('customer.product', product_id=p.product_id) }}">{{ product_art(p.category_id, p.product_name) }}<span class="pair-name">{{ p.product_name }}</span></a>
           {{ price(p) }}
-          {%- if p.in_stock %}{{ add_form(p, anchor="together") }}{% else %}<p class="pair-out">Out of stock here</p>{% endif %}
+          {%- if p.in_stock %}{{ cart_control(p, anchor="together") }}{% else %}<p class="pair-out">Out of stock here</p>{% endif %}
         </div>
         {%- if loop.first %}<span class="pair-plus" aria-hidden="true">+</span>{% endif %}
         {%- endfor %}

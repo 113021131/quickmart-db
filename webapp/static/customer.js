@@ -1,7 +1,9 @@
 /* QuickMart customer app: what JavaScript adds. Every form also works without it, by
    reloading the page; with it, the page stays where it is.
 
-   - Add to cart: the cart count in the top bar changes in place.
+   - Add to cart: the cart count in the top bar changes in place. On a product card, Add
+     turns into − 1 +, which changes the cart in place too.
+   - A product's page: − and + for how many to add.
    - The cart's + / − / remove buttons: the cart updates in place, the focus stays put.
    - Check out: the address field and the total follow the choice of pickup or delivery.
    - Log in: Show/Hide password, and "Fill in" for the demo accounts.
@@ -22,12 +24,25 @@
   // Read the address from the attribute: a field named "action" (the cart's forms have one)
   // hides the form's own .action property, and one named "submit" would hide .submit().
   const addressOf = (form) => form.getAttribute("action") || location.pathname;
-  const sendNormally = (form) => HTMLFormElement.prototype.submit.call(form);
+  // fields: values sent in place of (or as well as) the form's own.
+  function sendNormally(form, fields = {}) {
+    for (const [name, value] of Object.entries(fields)) {
+      let input = form.querySelector(`input[type=hidden][name="${name}"]`);
+      if (!input) {
+        input = Object.assign(document.createElement("input"), { type: "hidden", name });
+        form.append(input);
+      }
+      input.value = value;
+    }
+    HTMLFormElement.prototype.submit.call(form);
+  }
 
-  async function post(form) {
+  async function post(form, fields = {}) {
+    const body = new FormData(form);
+    for (const [name, value] of Object.entries(fields)) body.set(name, value);
     const response = await fetch(addressOf(form), {
       method: "POST",
-      body: new FormData(form),
+      body,
       credentials: "same-origin",
       headers: { "X-Requested-With": "fetch", Accept: "application/json" },
     });
@@ -117,6 +132,110 @@
       }
       announce(answer.message);
     }, () => sendNormally(form));  // no answer: send it the ordinary way, which shows what's wrong
+  }
+
+  // ---------------------------------------------------------------- a card's Add, then − 1 +
+
+  // The number changes at once; the server hears each change in turn ("set to 3"), so quick
+  // presses all count, and the last answer decides what the card shows. The same product
+  // on two shelves changes on both.
+  const confirmed = new Map();   // product id → the quantity the server last gave
+  const unanswered = new Map();  // product id → changes not answered yet
+
+  function showQuantity(control, quantity) {
+    const add = control.querySelector("form[data-add]");
+    const step = control.querySelector("form[data-step-form]");
+    const less = step.querySelector('[data-step="less"]');
+    const more = step.querySelector('[data-step="more"]');
+    const swapping = add.hidden !== (quantity > 0);
+    control.dataset.qty = String(quantity);
+    add.hidden = quantity > 0;
+    step.hidden = quantity === 0;
+    step.querySelector("[data-step-number]").textContent = String(quantity);
+    less.value = String(quantity - 1);
+    more.value = String(quantity + 1);
+    more.disabled = quantity >= Number(control.dataset.most);
+    const name = control.dataset.name;
+    less.setAttribute("aria-label", quantity === 1 ? `Remove ${name} from cart` : `One less ${name}`);
+    if (swapping && !noMotion.matches) {
+      (quantity ? step : add).animate({ opacity: [0, 1], transform: ["scale(0.96)", "scale(1)"] },
+        { duration: 160, easing: "cubic-bezier(0.23, 1, 0.32, 1)" });
+    }
+  }
+
+  // The focus stays in the control: on + after Add, on − when + stops, on Add when the
+  // last one is taken out.
+  function showEverywhere(id, quantity) {
+    const active = document.activeElement;
+    for (const control of document.querySelectorAll(`[data-cart-control="${id}"]`)) {
+      const had = control.contains(active);
+      showQuantity(control, quantity);
+      if (had && (active.disabled || active.closest("[hidden]"))) {
+        const more = control.querySelector('[data-step="more"]');
+        const less = control.querySelector('[data-step="less"]');
+        (quantity ? (more.disabled ? less : more) : control.querySelector("form[data-add] button")).focus();
+      }
+    }
+  }
+
+  function pressCard(control, form, button) {
+    const id = control.dataset.cartControl;
+    const shown = Number(control.dataset.qty);
+    let quantity = 1;
+    let fields = {};
+    if (form.matches("[data-step-form]")) {
+      if (!button || button.disabled) return;
+      quantity = button.dataset.step === "more"
+        ? Math.min(shown + 1, Number(control.dataset.most)) : Math.max(shown - 1, 0);
+      if (quantity === shown) return;
+      fields = { action: quantity ? "set" : "remove", quantity: String(quantity) };
+    }
+    if (!confirmed.has(id)) confirmed.set(id, shown);
+    unanswered.set(id, (unanswered.get(id) || 0) + 1);
+    showEverywhere(id, quantity);
+    inTurn(() => post(form, fields)).then((answer) => {
+      if (answer.ok) {
+        confirmed.set(id, answer.quantity);
+        setCartCount(answer.count);
+      } else {
+        showProblem(answer.error);
+      }
+      const left = unanswered.get(id) - 1;
+      unanswered.set(id, left);
+      if (left) return;  // more on the way: the last answer decides
+      showEverywhere(id, confirmed.get(id));
+      if (answer.ok) {
+        bumpCartCount();
+        announce(answer.message);
+      }
+    }, () => sendNormally(form, fields));  // no answer: send it the ordinary way
+  }
+
+  // ---------------------------------------------------------------- how many, on a product's page
+
+  for (const picker of document.querySelectorAll("[data-qty-picker]")) {
+    const input = picker.querySelector("input");
+    const less = picker.querySelector('[data-pick="less"]');
+    const more = picker.querySelector('[data-pick="more"]');
+    const most = Number(input.max) || 1;
+    const follow = () => {
+      const n = Number(input.value);
+      less.disabled = !(n > 1);
+      more.disabled = !(n < most);
+    };
+    const step = (by, button) => {
+      const n = Math.round(Number(input.value)) || 1;
+      input.value = String(Math.min(Math.max(n + by, 1), most));
+      follow();
+      if (button.disabled) {
+        const other = button === more ? less : more;
+        (other.disabled ? input : other).focus();
+      }
+    };
+    less.addEventListener("click", () => step(-1, less));
+    more.addEventListener("click", () => step(1, more));
+    input.addEventListener("input", follow);
+    follow();
   }
 
   // ---------------------------------------------------------------- the cart screen
@@ -229,7 +348,11 @@
 
   document.addEventListener("submit", (event) => {
     const form = event.target;
-    if (form.matches("[data-add]")) {
+    const control = form.closest("[data-cart-control]");
+    if (control) {
+      event.preventDefault();
+      pressCard(control, form, event.submitter);
+    } else if (form.matches("[data-add]")) {
       event.preventDefault();
       addToCart(form, event.submitter || form.querySelector("button[type=submit]"));
     } else if (form.matches("[data-cart-form]") && document.getElementById("cart-view") && live) {

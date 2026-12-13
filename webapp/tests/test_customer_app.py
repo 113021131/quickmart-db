@@ -223,6 +223,8 @@ def test_cart_limits(client, conn):
         assert add(client, other).status_code == 302
     full = add(client, others[29])                               # 30 different products at most
     assert full.status_code == 400 and "can hold 30 different products" in text(full.get_data(as_text=True))
+    by_set = post(client, "/app/cart", {"product_id": others[29], "quantity": 1, "action": "set"})  # − n + too
+    assert by_set.status_code == 400 and "can hold 30 different products" in text(by_set.get_data(as_text=True))
 
 
 def test_add_to_cart_from_the_page_script_answers_json(client, conn):
@@ -234,6 +236,56 @@ def test_add_to_cart_from_the_page_script_answers_json(client, conn):
     missing = add(client, 99999, script=True)
     assert missing.status_code == 404
     assert missing.get_json() == {"ok": False, "error": "There's no product 99999 in the shop."}
+
+
+def control(html, product_id):
+    """The first Add / − n + control of one product on a page."""
+    found = re.search(rf'<div class="cart-control" data-cart-control="{product_id}"[^>]*>.*?</form>\s*<form.*?</form>\s*</div>',
+                      html, re.S)
+    assert found, product_id
+    return found.group(0)
+
+
+def test_a_card_turns_add_into_the_quantity_in_the_cart(client, conn):
+    p = in_stock_products(conn, 1, count=1)[0]
+    pid = p["product_id"]
+    html = control(page(client, "/app/shop"), pid)
+    assert 'data-qty="0"' in html and "data-add>" in html and re.search(r"data-step-form[^>]*hidden>", html)
+
+    add(client, pid, 2)                                          # in the cart: − 2 + instead of Add
+    html = control(page(client, "/app/shop"), pid)
+    assert 'data-qty="2"' in html and "data-add hidden>" in html and not re.search(r"data-step-form[^>]*hidden>", html)
+    assert '<span class="step-qty" data-step-number>2</span>' in html
+    assert 'value="1" data-step="less" aria-label="One less ' in html and 'value="3" data-step="more"' in html
+
+    # Without JavaScript the buttons are plain forms, back to the card.
+    response = post(client, "/app/cart", {"product_id": pid, "action": "set", "quantity": 1, "next": f"/app/shop#p-{pid}"})
+    assert response.status_code == 302 and response.headers["Location"].endswith(f"/app/shop#p-{pid}")
+    assert 'value="0" data-step="less" aria-label="Remove ' in control(page(client, "/app/shop"), pid)  # at 1, a bin
+
+    # customer.js sends the same forms and reads the new quantity from the answer.
+    answer = post(client, "/app/cart", {"product_id": pid, "action": "set", "quantity": 4}, script=True).get_json()
+    assert answer == {"ok": True, "count": 4, "quantity": 4, "message": f"{p['product_name']}: 4 in your cart."}
+    answer = post(client, "/app/cart", {"product_id": pid, "action": "remove", "quantity": 0}, script=True).get_json()
+    assert (answer["quantity"], answer["count"]) == (0, 0)
+    assert 'data-qty="0"' in control(page(client, "/app/shop"), pid)
+
+
+def test_a_cards_plus_stops_at_what_the_store_has(client, conn):
+    low = one(conn, """SELECT product_id, quantity FROM Store_Stock WHERE store_id = 1 AND quantity BETWEEN 2 AND 19
+                       ORDER BY product_id LIMIT 1""")
+    post(client, "/app/cart", {"product_id": low["product_id"], "action": "set", "quantity": low["quantity"]})
+    html = control(page(client, "/app/shop"), low["product_id"])
+    assert f'data-most="{low["quantity"]}"' in html and re.search(r'data-step="more"[^>]*disabled>', html)
+
+
+def test_product_page_asks_how_many_with_minus_and_plus(client, conn):
+    pid = in_stock_products(conn, 1, count=1)[0]["product_id"]
+    form = re.search(r'<form class="add-big".*?</form>', page(client, f"/app/shop/{pid}"), re.S).group(0)
+    most = min(20, stock(conn, 1, pid))
+    assert "<select" not in form
+    assert f'type="number" inputmode="numeric" min="1" max="{most}" value="1" required>' in form
+    assert re.search(r'data-pick="less"[^>]*disabled>', form) and 'data-pick="more"' in form
 
 
 @pytest.mark.parametrize("sent", [None, "wrong"])
@@ -659,10 +711,13 @@ def test_orders_show_a_members_purchases_at_the_counter(client, conn, reset_db):
     post(staff, f"/online-orders/{order_id}/ready")
     post(staff, f"/online-orders/{order_id}/hand-over", data={"employee_id": clerk})
     sale_id = one(conn, "SELECT sale_id FROM Online_Order WHERE order_id = %s", (order_id,))["sale_id"]
-    assert sale_id == receipt_ids(page(client, "/app/receipts"))[0]
+    receipts = receipt_ids(page(client, "/app/receipts"))
+    assert sale_id in receipts and len(receipts) == len(every) + 1
+    # The sale's time is the real clock time on the pinned day, so it isn't always the newest:
+    # the count shows it is left out wherever it falls.
     html = page(client, "/app/orders")
     assert f'href="/app/orders/{order_id}"' in section(html, "done-title")
-    assert receipt_ids(section(html, "counter-title")) == every[:5]
+    assert sale_id not in receipt_ids(section(html, "counter-title"))
     assert f"See all {len(every)}" in text(html)
 
 

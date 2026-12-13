@@ -115,8 +115,8 @@ QuickMart's shop for customers, at <http://127.0.0.1:5000/app>. On a phone it ha
 | Screen | URL | Who | What it shows |
 |---|---|---|---|
 | Home | `/app/` | everyone | Your store, the categories, what sells most at your store; for members the card and *Picked for you*; your open orders |
-| Shop | `/app/shop` | everyone | Search, category, highest price, *In stock at your store*, and sorting by popularity, price or name. A search with nothing in the chosen category shows what it finds in the other categories |
-| Product | `/app/shop/<id>` | everyone | The price (and the member price), the stock at every store, *Often bought with it* |
+| Shop | `/app/shop` | everyone | Search, category, highest price, *In stock at your store*, and sorting by popularity, price or name. A search with nothing in the chosen category shows what it finds in the other categories. Once a product is in the cart, its **Add** turns into **− 1 +** |
+| Product | `/app/shop/<id>` | everyone | The price (and the member price), **− 1 +** for how many to add, the stock at every store, *Often bought with it* |
 | Stores | `/app/stores` | everyone | The 5 stores. The one you choose packs your orders and decides the stock shown |
 | Cart | `/app/cart` | everyone | Quantities and the total; **Log in to order**, or **Check out** |
 | Check out | `/app/checkout` | account | Pickup (free) or delivery (NT$60, free for members), how you'll pay (simulated: nothing is charged), the total |

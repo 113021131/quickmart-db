@@ -452,8 +452,31 @@ select { padding-right: 36px; -webkit-appearance: none; appearance: none; cursor
 .btn-add:hover { background: var(--blue-deep); }
 .btn-add:active { transform: scale(0.97); }
 .btn-add .icon { width: 18px; height: 18px; stroke-width: 2.6; }
-.btn-add.is-added { background: var(--good-strong); }
 @container (min-width: 220px) { .btn-add { width: auto; } }
+
+/* Once the product is in the cart, − 1 + takes the place of Add, at the same height. */
+.cart-control { min-width: 0; }
+.step-form {
+  display: flex; align-items: center; justify-content: space-between;
+  min-height: 40px; margin: 0; border-radius: 999px; background: var(--blue-wash);
+}
+@container (min-width: 220px) { .step-form { min-width: 116px; } }
+.step-btn {
+  display: grid; place-items: center; flex: none; width: 40px; height: 40px; padding: 0;
+  border: 0; border-radius: 50%; background: transparent; color: var(--blue); cursor: pointer;
+  transition: transform 160ms var(--ease-out), background-color 160ms ease;
+}
+.step-btn:active { transform: scale(0.92); }
+.step-btn:disabled { color: #9aa6b8; cursor: not-allowed; transform: none; }
+.step-btn .icon { width: 18px; height: 18px; stroke-width: 2.6; }
+.step-btn .icon-remove { stroke-width: 2.2; }
+.step-qty { min-width: 2ch; font-weight: 800; text-align: center; font-variant-numeric: tabular-nums; }
+/* − at 1 takes the product out, so it shows a bin. */
+.step-btn .icon-remove, .cart-control[data-qty="1"] .step-btn .icon-minus { display: none; }
+.cart-control[data-qty="1"] .step-btn .icon-remove { display: block; }
+@media (hover: hover) and (pointer: fine) {
+  .step-btn:not(:disabled):hover { background: #cde3fb; }
+}
 
 @media (hover: hover) and (pointer: fine) {
   .product:hover { border-color: var(--line-strong); }
@@ -474,10 +497,27 @@ select { padding-right: 36px; -webkit-appearance: none; appearance: none; cursor
 .buy-box { margin-top: 20px; padding: 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow-card); }
 .here { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin: 0 0 14px; font-weight: 700; }
 .here > .icon { width: 20px; height: 20px; color: var(--blue); }
-.add-big { display: flex; align-items: flex-end; gap: 12px; }
-.add-big .field { margin: 0; width: 104px; flex: none; }
-.add-big .btn { flex: 1; transition: transform 160ms var(--ease-out), background-color 160ms ease; }
+.add-big { display: flex; align-items: flex-end; gap: 10px; }
+.add-big .field { margin: 0; width: 124px; flex: none; }
+.add-big .btn { flex: 1; padding-inline: 14px; white-space: nowrap; transition: transform 160ms var(--ease-out), background-color 160ms ease; }
 .add-big .btn:active { transform: scale(0.97); }
+.add-big .btn.is-added { border-color: var(--good-strong); background: var(--good-strong); }
+/* How many: − n +, in a box the size of a field. The number can be typed too. */
+.qty-picker {
+  display: flex; align-items: center; min-height: 48px; padding: 0 3px;
+  border: 1.5px solid var(--field); border-radius: 12px; background: var(--surface);
+}
+.qty-picker:has(input:focus-visible) { outline: 3px solid var(--blue); outline-offset: 2px; }
+.qty-picker input {
+  flex: 1; width: 100%; min-width: 0; padding: 0; border: 0; background: none;
+  font-size: 17px; font-weight: 800; text-align: center; font-variant-numeric: tabular-nums;
+  -moz-appearance: textfield; appearance: textfield;
+}
+.qty-picker input:focus-visible { outline: none; }
+.qty-picker input::-webkit-inner-spin-button, .qty-picker input::-webkit-outer-spin-button { margin: 0; -webkit-appearance: none; }
+@media (hover: hover) and (pointer: fine) {
+  .qty-picker .step-btn:not(:disabled):hover { background: var(--blue-wash); }
+}
 .buy-note { display: flex; align-items: center; gap: 6px; margin-top: 12px; color: var(--ink-2); font-size: 14px; }
 .buy-note .icon { width: 18px; height: 18px; flex: none; }
 .buy-box .small-print { margin-top: 0; }
@@ -525,7 +565,6 @@ select { padding-right: 36px; -webkit-appearance: none; appearance: none; cursor
 }
 .shop-head-text { position: relative; z-index: 1; min-width: 0; }
 .shop-head h1 { margin: 0; font-size: 24px; font-weight: 800; line-height: 1.2; letter-spacing: -0.01em; overflow-wrap: anywhere; }
-.shop-head p { margin-top: 4px; font-size: 14px; font-weight: 500; }
 .shop-head-art { display: flex; align-items: flex-end; flex: none; margin-right: -4px; }
 .shop-head-art .art { width: 64px; border-radius: 14px; background: var(--surface); box-shadow: 0 2px 6px rgba(29, 36, 51, 0.12); }
 .shop-head-art .art:nth-child(1):not(:last-child) { transform: rotate(-6deg) translateY(-6px); }
@@ -724,7 +763,6 @@ select { padding-right: 36px; -webkit-appearance: none; appearance: none; cursor
 .shelf-poster { flex: 0 0 128px; display: flex; flex-direction: column; padding: 2px 2px 0 0; color: var(--tone-ink); scroll-snap-align: start; }
 .poster-kicker { font-size: 12px; font-weight: 800; }
 .poster-title { margin-top: 2px; font-size: 17px; font-weight: 800; line-height: 1.2; text-wrap: balance; overflow-wrap: anywhere; }
-.poster-text { margin-top: 6px; font-size: 13px; line-height: 1.35; }
 .poster-link { margin-top: 10px; color: var(--tone-ink); font-size: 14px; font-weight: 800; white-space: nowrap; }
 .poster-link:hover { color: var(--tone-ink); }
 .shelf-poster .art { width: 84px; margin-top: auto; border-radius: 16px; transform: rotate(-5deg); --tint: var(--surface); }
@@ -752,7 +790,7 @@ select { padding-right: 36px; -webkit-appearance: none; appearance: none; cursor
 .pair-times strong { color: var(--ink); font-size: 16px; font-weight: 800; }
 .pair-items { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 8px; align-items: stretch; }
 .pair-item { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.pair-item .add-form { margin-top: auto; }
+.pair-item .cart-control { margin-top: auto; }
 .pair-link { display: flex; flex-direction: column; gap: 8px; color: var(--ink); font-size: 14px; font-weight: 700; line-height: 1.3; text-decoration: none; overflow-wrap: anywhere; }
 .pair-link:hover { color: var(--ink); text-decoration: underline; }
 .pair-plus { align-self: start; margin-top: 30px; color: var(--ink-2); font-size: 22px; font-weight: 800; }
@@ -1220,7 +1258,6 @@ details[open] > summary .when-closed { display: none; }
   .member-hero-art { margin-right: 32px; }
   .perks-big { grid-template-columns: 1fr 1fr; }
   .shop-head h1 { font-size: 32px; }
-  .shop-head p { font-size: 15px; }
   .shop-head-art { margin-right: 8px; }
   .shop-head-art .art { width: 80px; }
   .shop-head-art .art:only-child { width: 92px; }
