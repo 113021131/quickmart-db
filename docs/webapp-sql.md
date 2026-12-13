@@ -145,7 +145,7 @@ ORDER BY ss.product_id
 FOR UPDATE OF ss;
 
 INSERT INTO Sale (store_id, employee_id, member_id, sale_time, payment_method)
-VALUES (1, 1, NULL, '2026-11-30 19:48:45', 'Cash');
+VALUES (1, 1, NULL, '2026-11-30 21:22:15', 'Cash');
 
 INSERT INTO Sale_Item (sale_id, product_id, quantity, unit_price)
 VALUES (3298, 1, 10, 25.00);
@@ -475,7 +475,7 @@ WHERE order_id = 6
 FOR UPDATE;
 
 UPDATE Online_Order
-SET status = 'Ready', ready_at = '2026-11-30 19:48:47'
+SET status = 'Ready', ready_at = '2026-11-30 21:22:21'
 WHERE order_id = 6;
 
 COMMIT;
@@ -502,7 +502,7 @@ WHERE e.employee_id = 1 AND e.store_id = 1;
 SELECT member_id FROM Customer WHERE customer_id = 87;
 
 INSERT INTO Sale (store_id, employee_id, member_id, sale_time, payment_method)
-VALUES (1, 1, 87, '2026-11-30 19:48:48', 'LINE Pay');
+VALUES (1, 1, 87, '2026-11-30 21:22:21', 'LINE Pay');
 
 INSERT INTO Sale_Item (sale_id, product_id, quantity, unit_price)
 SELECT 3299, product_id, quantity, unit_price
@@ -536,7 +536,7 @@ SET ss.quantity = ss.quantity + oi.quantity
 WHERE oi.order_id = 3 AND ss.store_id = 1;
 
 UPDATE Online_Order
-SET status = 'Cancelled', cancelled_at = '2026-11-30 19:48:48'
+SET status = 'Cancelled', cancelled_at = '2026-11-30 21:22:21'
 WHERE order_id = 3;
 
 COMMIT;
@@ -632,7 +632,7 @@ ORDER BY o.placed_at
 START TRANSACTION;
 
 UPDATE Chat_Message
-SET read_at = '2026-11-30 19:48:48'
+SET read_at = '2026-11-30 21:22:21'
 WHERE customer_id = 101 AND employee_id IS NULL AND read_at IS NULL;
 
 COMMIT;
@@ -684,10 +684,10 @@ SELECT employee_id FROM Employee WHERE employee_id = 1;
 SELECT customer_id FROM Customer WHERE customer_id = 101;
 
 INSERT INTO Chat_Message (customer_id, employee_id, body, sent_at)
-VALUES (101, 1, 'Yes, Dali has 5 left. We can keep one for you.', '2026-11-30 19:48:48');
+VALUES (101, 1, 'Yes, Dali has 5 left. We can keep one for you.', '2026-11-30 21:22:21');
 
 UPDATE Chat_Message
-SET read_at = '2026-11-30 19:48:48'
+SET read_at = '2026-11-30 21:22:21'
 WHERE customer_id = 101 AND employee_id IS NULL AND read_at IS NULL;
 
 COMMIT;
@@ -800,7 +800,7 @@ WHERE rnk = 1
 ORDER BY store_name, time_band
 ```
 
-**Right now: Ready Meals, in stock at your store** (query · 10 rows)
+**Right now: Beverages, in stock at your store** (query · 8 rows)
 
 ```sql
 SELECT p.product_id, p.product_name, p.category_id, c.category_name,
@@ -819,7 +819,7 @@ LEFT JOIN (SELECT si.product_id, SUM(si.quantity) AS units
              AND s.sale_time >= '2026-11-01' AND s.sale_time < '2026-12-01'
            GROUP BY si.product_id) sold ON sold.product_id = p.product_id
 WHERE TRUE
-  AND p.category_id = 5
+  AND p.category_id = 1
   AND ss.quantity > 0
 ORDER BY sold_30_days DESC, p.product_name
 LIMIT 10
@@ -944,7 +944,7 @@ WHERE rnk = 1
 ORDER BY store_name, time_band
 ```
 
-**Right now: Ready Meals, in stock at your store** (query · 10 rows)
+**Right now: Beverages, in stock at your store** (query · 8 rows)
 
 ```sql
 SELECT p.product_id, p.product_name, p.category_id, c.category_name,
@@ -963,7 +963,7 @@ LEFT JOIN (SELECT si.product_id, SUM(si.quantity) AS units
              AND s.sale_time >= '2026-11-01' AND s.sale_time < '2026-12-01'
            GROUP BY si.product_id) sold ON sold.product_id = p.product_id
 WHERE TRUE
-  AND p.category_id = 5
+  AND p.category_id = 1
   AND ss.quantity > 0
 ORDER BY sold_30_days DESC, p.product_name
 LIMIT 10
@@ -1162,6 +1162,57 @@ WHERE TRUE
 ORDER BY sold_30_days DESC, p.product_name
 ```
 
+### Shop: nothing in the category, so every category
+
+`/app/shop?q=water&category=3`
+
+**Products, with the stock at your store** (query · 0 rows)
+
+```sql
+SELECT p.product_id, p.product_name, p.category_id, c.category_name,
+       p.unit_price,
+       FLOOR(p.unit_price * 0.9)  AS member_price,
+       ss.quantity                             AS in_stock,
+       ss.reorder_level,
+       COALESCE(sold.units, 0)                 AS sold_30_days
+FROM Product p
+JOIN Category c ON c.category_id = p.category_id
+LEFT JOIN Store_Stock ss ON ss.product_id = p.product_id AND ss.store_id = 1
+LEFT JOIN (SELECT si.product_id, SUM(si.quantity) AS units
+           FROM Sale s
+           JOIN Sale_Item si ON si.sale_id = s.sale_id
+           WHERE s.store_id = 1
+             AND s.sale_time >= '2026-11-01' AND s.sale_time < '2026-12-01'
+           GROUP BY si.product_id) sold ON sold.product_id = p.product_id
+WHERE TRUE
+  AND p.product_name LIKE '%water%'
+  AND p.category_id = 3
+ORDER BY sold_30_days DESC, p.product_name
+```
+
+**The same search in every category** (query · 2 rows)
+
+```sql
+SELECT p.product_id, p.product_name, p.category_id, c.category_name,
+       p.unit_price,
+       FLOOR(p.unit_price * 0.9)  AS member_price,
+       ss.quantity                             AS in_stock,
+       ss.reorder_level,
+       COALESCE(sold.units, 0)                 AS sold_30_days
+FROM Product p
+JOIN Category c ON c.category_id = p.category_id
+LEFT JOIN Store_Stock ss ON ss.product_id = p.product_id AND ss.store_id = 1
+LEFT JOIN (SELECT si.product_id, SUM(si.quantity) AS units
+           FROM Sale s
+           JOIN Sale_Item si ON si.sale_id = s.sale_id
+           WHERE s.store_id = 1
+             AND s.sale_time >= '2026-11-01' AND s.sale_time < '2026-12-01'
+           GROUP BY si.product_id) sold ON sold.product_id = p.product_id
+WHERE TRUE
+  AND p.product_name LIKE '%water%'
+ORDER BY sold_30_days DESC, p.product_name
+```
+
 ### Shop: in stock, NT$31 to 50
 
 `/app/shop?in_stock=1&price=30-to-50`
@@ -1339,7 +1390,7 @@ FOR UPDATE OF ss;
 
 INSERT INTO Online_Order (customer_id, store_id, fulfilment, delivery_address, delivery_fee,
                           payment_method, status, placed_at)
-VALUES (87, 1, 'Pickup', NULL, 0, 'LINE Pay', 'Placed', '2026-11-30 19:48:46');
+VALUES (87, 1, 'Pickup', NULL, 0, 'LINE Pay', 'Placed', '2026-11-30 21:22:19');
 
 INSERT INTO Online_Order_Item (order_id, product_id, quantity, unit_price)
 VALUES (6, 1, 2, 22);
@@ -1381,6 +1432,24 @@ WHERE o.customer_id = 87
 GROUP BY o.order_id, o.status, o.fulfilment, o.placed_at, o.ready_at, o.cancelled_at,
          o.sale_id, s.sale_time, st.store_name, o.delivery_fee
 ORDER BY o.placed_at DESC, o.order_id DESC
+```
+
+**Your purchases at the counter, newest first** (query · 5 rows)
+
+```sql
+SELECT s.sale_id, s.sale_time, st.store_name,
+       SUM(si.quantity * si.unit_price)                                AS total,
+       FLOOR(SUM(si.quantity * si.unit_price) / 50)     AS points,
+       COUNT(*) OVER ()                                                AS purchases
+FROM Sale s
+JOIN Store     st ON st.store_id = s.store_id
+JOIN Sale_Item si ON si.sale_id  = s.sale_id
+WHERE s.member_id = 87
+  AND s.sale_time < '2026-12-01 00:00:00'
+  AND NOT EXISTS (SELECT 1 FROM Online_Order o WHERE o.sale_id = s.sale_id)
+GROUP BY s.sale_id, s.sale_time, st.store_name
+ORDER BY s.sale_time DESC, s.sale_id DESC
+LIMIT 5
 ```
 
 ### Order
@@ -1435,7 +1504,7 @@ SET ss.quantity = ss.quantity + oi.quantity
 WHERE oi.order_id = 7 AND ss.store_id = 1;
 
 UPDATE Online_Order
-SET status = 'Cancelled', cancelled_at = '2026-11-30 19:48:46'
+SET status = 'Cancelled', cancelled_at = '2026-11-30 21:22:19'
 WHERE order_id = 7;
 
 COMMIT;
@@ -1451,7 +1520,7 @@ COMMIT;
 START TRANSACTION;
 
 UPDATE Chat_Message
-SET read_at = '2026-11-30 19:48:47'
+SET read_at = '2026-11-30 21:22:19'
 WHERE customer_id = 101 AND employee_id IS NOT NULL AND read_at IS NULL;
 
 COMMIT;
@@ -1481,10 +1550,10 @@ START TRANSACTION;
 SELECT customer_id FROM Customer WHERE customer_id = 101;
 
 INSERT INTO Chat_Message (customer_id, employee_id, body, sent_at)
-VALUES (101, NULL, 'Hi, is the Melon Bun in stock at Dali this afternoon?', '2026-11-30 19:48:47');
+VALUES (101, NULL, 'Hi, is the Melon Bun in stock at Dali this afternoon?', '2026-11-30 21:22:19');
 
 UPDATE Chat_Message
-SET read_at = '2026-11-30 19:48:47'
+SET read_at = '2026-11-30 21:22:19'
 WHERE customer_id = 101 AND employee_id IS NOT NULL AND read_at IS NULL;
 
 COMMIT;
@@ -1517,7 +1586,7 @@ WHERE customer_id = 101
 FOR UPDATE;
 
 INSERT INTO Member (name, phone, joined_at)
-VALUES ('Kao Ting-Yu', '0912345678', '2026-11-30 19:48:47');
+VALUES ('Kao Ting-Yu', '0912345678', '2026-11-30 21:22:20');
 
 UPDATE Customer
 SET member_id = 101
@@ -1827,7 +1896,7 @@ Nothing more than the queries above.
 START TRANSACTION;
 
 INSERT INTO Customer (name, email, password_hash, member_id, created_at)
-VALUES ('Lin Mei-Hua', 'lin.meihua@example.com', '(the password hash, not shown)', NULL, '2026-11-30 19:48:47');
+VALUES ('Lin Mei-Hua', 'lin.meihua@example.com', '(the password hash, not shown)', NULL, '2026-11-30 21:22:21');
 
 COMMIT;
 ```

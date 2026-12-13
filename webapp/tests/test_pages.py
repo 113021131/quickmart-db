@@ -466,6 +466,19 @@ def test_database_down(client, monkeypatch):
     assert res.status_code == 503 and "webapp/.env" in res.get_json()["error"]
 
 
+def test_staff_forms_need_the_form_secret(client):
+    assert client.post("/online-orders/3/ready").status_code == 400
+    assert client.post("/customer-service/101", data={"employee_id": "1", "body": "Hi"}).status_code == 400
+
+
+def test_staff_forms_send_the_form_secret(client):
+    for url, forms in [("/online-orders", 'action="/online-orders/'), ("/customer-service?customer_id=101", 'id="reply"')]:
+        html = get_html(client, url)
+        assert forms in html, url
+        for form in re.findall(r'<form\b[^>]*method="post".*?</form>', html, re.S):
+            assert 'name="csrf_token"' in form, form[:120]
+
+
 def test_static_files(client):
     for url in ["/static/style.css", "/static/app.js", "/static/checkout.js", "/static/favicon.svg"]:
         res = client.get(url)

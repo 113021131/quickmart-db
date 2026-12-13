@@ -46,11 +46,13 @@
 
       {%- if o.status == "Placed" %}
       <form method="post" action="{{ url_for('service.mark_ready', order_id=o.order_id) }}" class="order-action">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <input type="hidden" name="store_id" value="{{ store.store_id if store else '' }}">
         <button type="submit" class="btn btn-primary">Mark ready<span class="visually-hidden">: order {{ o.order_id }}</span></button>
       </form>
       {%- elif o.status == "Ready" %}
       <form method="post" action="{{ url_for('service.hand_over', order_id=o.order_id) }}" class="order-action hand-over">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <input type="hidden" name="store_id" value="{{ store.store_id if store else '' }}">
         <label class="field">
           <span class="field-label">Handed over by</span>
@@ -71,6 +73,7 @@
       <details class="confirm">
         <summary>Cancel<span class="visually-hidden"> order {{ o.order_id }}</span></summary>
         <form method="post" action="{{ url_for('service.cancel', order_id=o.order_id) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <input type="hidden" name="store_id" value="{{ store.store_id if store else '' }}">
           <p>Cancel order {{ o.order_id }}? Its items go back in stock{% if o.payment_method != "Cash" %} and the customer is refunded{% endif %}.</p>
           <button type="submit" class="btn btn-danger">Yes, cancel order {{ o.order_id }}</button>

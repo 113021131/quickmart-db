@@ -146,9 +146,12 @@ def csrf_token():
 
 @bp.before_app_request
 def check_csrf():
-    if request.method == "POST" and (request.path == "/app" or request.path.startswith("/app/")):
+    # Every form: the customer app's and the staff pages'. Not the JSON API (POST /api/checkout):
+    # another site's page can't send it JSON.
+    if request.method == "POST" and request.endpoint is not None and not request.path.startswith("/api/"):
         sent = request.form.get("csrf_token") or request.headers.get("X-CSRF-Token") or ""
-        if not secrets.compare_digest(sent, session.get("csrf_token", "")):
+        expected = session.get("csrf_token", "")
+        if not expected or not secrets.compare_digest(sent, expected):  # no secret yet: none can match
             abort(400, "This form was open too long, or came from another site, so it wasn't sent. "
                        "Reload the page and try again.")
 
@@ -303,6 +306,14 @@ def shop():
     found = cq.products(conn, store["store_id"], app_today(), q=q, category_id=category_id,
                         price_band=price or None, price_from=low, price_to=high,
                         in_stock=in_stock, sort=sort)
+    products, elsewhere = found["rows"], False
+    if not products and q and category:
+        # Nothing in this category: the same search in every category, as a shop does.
+        products = cq.products(conn, store["store_id"], app_today(), q=q,
+                               price_band=price or None, price_from=low, price_to=high,
+                               in_stock=in_stock, sort=sort,
+                               title="The same search in every category")["rows"]
+        elsewhere = bool(products)
     price_label = (cq.PRICE_BANDS[price][0] if price
                    else f"NT${low} to {high}" if low is not None and high is not None
                    else f"NT${low} and up" if low is not None
@@ -310,7 +321,7 @@ def shop():
     return render_template("app/shop.html", store=store, q=q, category=category,
                            categories=g.categories, price=price, price_bands=cq.PRICE_BANDS,
                            low=low, high=high, price_label=price_label, sort=sort,
-                           in_stock=in_stock, products=found["rows"],
+                           in_stock=in_stock, products=products, elsewhere=elsewhere,
                            filter_count=int(in_stock) + int(bool(price_label)))
 
 
@@ -450,11 +461,14 @@ def checkout():
 @bp.get("/orders")
 @login_required("Log in to see your orders.")
 def orders():
-    found = cq.my_orders(get_db(), g.customer["customer_id"])
-    rows = found["rows"]
+    conn = get_db()
+    rows = cq.my_orders(conn, g.customer["customer_id"])["rows"]
+    # A member's purchases at the counter are on their card, not app orders: the newest here too.
+    counter = mq.counter_purchases(conn, g.customer["member_id"])["rows"] if is_member() else []
     return render_template("app/orders.html",
                            open=[o for o in rows if o["status"] in ("Placed", "Ready")],
-                           done=[o for o in rows if o["status"] not in ("Placed", "Ready")])
+                           done=[o for o in rows if o["status"] not in ("Placed", "Ready")],
+                           counter=counter)
 
 
 @bp.get("/orders/<int:order_id>")

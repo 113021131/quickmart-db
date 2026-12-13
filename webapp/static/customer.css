@@ -600,6 +600,7 @@ select { padding-right: 36px; -webkit-appearance: none; appearance: none; cursor
 .results-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
 .results-head h2 { margin: 0; font-size: 18px; font-weight: 800; }
 .results-head h2:focus { outline: none; }
+.results-note { margin: 4px 0 0; color: var(--ink-2); font-size: 14px; }
 .sort-by { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 700; white-space: nowrap; }
 .sort-by select { width: auto; min-height: 40px; font-size: 14px; font-weight: 500; }
 

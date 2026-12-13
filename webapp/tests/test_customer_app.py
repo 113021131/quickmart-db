@@ -43,7 +43,7 @@ ACCOUNT_SCREENS = ["/app/checkout", "/app/orders", "/app/orders/3", "/app/chat",
 # ---------------------------------------------------------------- helpers
 
 def token(client):
-    """The form secret of this browser's session (every POST under /app must send it)."""
+    """The form secret of this browser's session (every form sent with POST must send it)."""
     with client.session_transaction() as session:
         return session.setdefault("csrf_token", "test-form-token")
 
@@ -248,6 +248,14 @@ def test_forms_without_the_secret_are_refused(client, conn, sent):
     assert response.status_code == 400 and log_in(client).status_code == 302
 
 
+def test_a_form_from_a_browser_without_a_secret_is_refused(client):
+    # A browser that never opened a form has no secret in its session: an empty one doesn't match it.
+    response = client.post("/app/sign-in", data={"email": LIU, "password": PASSWORD, "csrf_token": ""})
+    assert response.status_code == 400
+    with client.session_transaction() as session:
+        assert "customer_id" not in session
+
+
 def test_choosing_a_store_changes_the_stock_shown(client, conn):
     html = page(client, "/app/")
     assert "Your store: Asia University" in text(html)               # a guest starts at the first store
@@ -335,6 +343,24 @@ def test_shop_search_wildcards_are_plain_characters(client, q):
 def test_shop_search_sql_escapes_the_wildcards(client, conn):
     assert "LIKE '%100\\\\%\\\\_x%'" in cq.products(conn, 1, TODAY, q="100%_x")["sql"]  # the backslash doubled inside quotes
     assert shop_names(page(client, "/app/shop?q=100%25_x")) == []
+
+
+def test_a_search_with_nothing_in_its_category_shows_the_other_categories(client, conn):
+    water = {r["product_name"] for r in rows(conn, "SELECT product_name FROM Product WHERE product_name LIKE '%water%'")}
+    assert water and not rows(conn, "SELECT 1 FROM Product WHERE category_id = 3 AND product_name LIKE '%water%'")
+    html = page(client, "/app/shop?q=water&category=3")                    # Snacks: no water there
+    assert "No results for “water” in Snacks Sort by" in text(html)
+    assert "Showing 2 matches from other categories." in text(html) and len(water) == 2
+    assert set(shop_names(html)) == water and len(shop_names(html)) == len(water)
+    # The filters still count: in stock and over NT$30 leaves the sparkling water only.
+    html = page(client, "/app/shop?q=water&category=3&min=30")
+    assert set(shop_names(html)) == {r["product_name"] for r in rows(
+        conn, "SELECT product_name FROM Product WHERE product_name LIKE '%water%' AND unit_price >= 30")}
+    # Found in its own category: only that category. Found nowhere: nothing else either.
+    html = page(client, "/app/shop?q=water&category=1")
+    assert set(shop_names(html)) == water and "other categories" not in text(html)
+    html = page(client, "/app/shop?q=zzz&category=3")
+    assert shop_names(html) == [] and "Nothing matches “zzz”" in text(html) and "other categories" not in text(html)
 
 
 def test_shop_odd_addresses(client):
@@ -617,6 +643,35 @@ def test_checkout_with_an_empty_cart_goes_back_to_the_cart(client):
     assert "Your cart is empty. Add something from the shop first." in text(page(client, "/app/cart"))
 
 
+def test_orders_show_a_members_purchases_at_the_counter(client, conn, reset_db):
+    log_in(client)                                    # Liu Pei-Yu: a member, no app orders, many purchases in store
+    assert not rows(conn, "SELECT 1 FROM Online_Order WHERE customer_id = %s", (MEMBER,))
+    every = receipt_ids(page(client, "/app/receipts"))
+    html = page(client, "/app/orders")
+    assert "No orders yet" not in text(html)
+    assert receipt_ids(section(html, "counter-title")) == every[:5]
+    assert f"In-store purchases See all {len(every)}" in text(html)
+
+    # An app order, once handed over, is a sale on the card too: it is under Past orders, not here.
+    order_id = place_order(client.application.test_client(), conn, LIU, 1)
+    staff = client.application.test_client()
+    clerk = one(conn, "SELECT employee_id FROM Employee WHERE store_id = 1 ORDER BY employee_id LIMIT 1")["employee_id"]
+    post(staff, f"/online-orders/{order_id}/ready")
+    post(staff, f"/online-orders/{order_id}/hand-over", data={"employee_id": clerk})
+    sale_id = one(conn, "SELECT sale_id FROM Online_Order WHERE order_id = %s", (order_id,))["sale_id"]
+    assert sale_id == receipt_ids(page(client, "/app/receipts"))[0]
+    html = page(client, "/app/orders")
+    assert f'href="/app/orders/{order_id}"' in section(html, "done-title")
+    assert receipt_ids(section(html, "counter-title")) == every[:5]
+    assert f"See all {len(every)}" in text(html)
+
+
+def test_orders_without_a_member_card_have_no_counter_purchases(client):
+    log_in(client, KAO)                               # no member card: purchases at the counter aren't hers
+    html = page(client, "/app/orders")
+    assert 'id="counter-title"' not in html and "No orders yet." in text(html)
+
+
 def test_customers_see_only_their_own_orders(client, conn, reset_db):
     theirs = place_order(client.application.test_client(), conn, LIU, 1)   # someone else's open order
     log_in(client, SHIH)
@@ -665,7 +720,7 @@ def test_a_customer_cancels_an_order_before_it_is_packed(client, conn, reset_db)
 
 
 def test_a_customer_cannot_cancel_a_packed_order(client, conn, reset_db):
-    client.application.test_client().post("/online-orders/3/ready")    # the store packs it
+    post(client.application.test_client(), "/online-orders/3/ready")    # the store packs it
     log_in(client, SHIH)
     post(client, "/app/orders/3/cancel")
     assert "The store has already packed order 3" in text(page(client, "/app/orders/3"))
@@ -702,7 +757,7 @@ def test_staff_mark_ready_then_hand_over_makes_a_sale(client, conn, reset_db):
     shelf_before = {i["product_id"]: stock(conn, 3, i["product_id"]) for i in items}
 
     staff = client.application.test_client()
-    assert staff.post(f"/online-orders/{order_id}/ready", data={"store_id": ""}).headers["Location"] \
+    assert post(staff, f"/online-orders/{order_id}/ready", data={"store_id": ""}).headers["Location"] \
         == f"/online-orders#order-{order_id}"
     saved = one(conn, "SELECT status, ready_at FROM Online_Order WHERE order_id = %s", (order_id,))
     assert saved["status"] == "Ready" and saved["ready_at"].date() == TODAY
@@ -714,12 +769,12 @@ def test_staff_mark_ready_then_hand_over_makes_a_sale(client, conn, reset_db):
     assert re.findall(r'data-announce-key="(step-\w+)"', html) == ["step-packed"]
 
     elsewhere = one(conn, "SELECT employee_id FROM Employee WHERE store_id <> 3 ORDER BY employee_id LIMIT 1")["employee_id"]
-    staff.post(f"/online-orders/{order_id}/hand-over", data={"employee_id": elsewhere})
+    post(staff, f"/online-orders/{order_id}/hand-over", data={"employee_id": elsewhere})
     assert "Choose who is handing the order over" in text(page(staff, "/online-orders"))
     assert one(conn, "SELECT status FROM Online_Order WHERE order_id = %s", (order_id,))["status"] == "Ready"
 
     clerk = one(conn, "SELECT employee_id, name FROM Employee WHERE store_id = 3 ORDER BY employee_id LIMIT 1")
-    staff.post(f"/online-orders/{order_id}/hand-over", data={"employee_id": clerk["employee_id"], "store_id": "3"})
+    post(staff, f"/online-orders/{order_id}/hand-over", data={"employee_id": clerk["employee_id"], "store_id": "3"})
     saved = one(conn, "SELECT status, sale_id FROM Online_Order WHERE order_id = %s", (order_id,))
     sale = one(conn, "SELECT * FROM Sale WHERE sale_id = %s", (saved["sale_id"],))
     assert saved["status"] == "Completed"
@@ -748,29 +803,29 @@ def test_staff_mark_ready_then_hand_over_makes_a_sale(client, conn, reset_db):
 def test_staff_order_actions_in_the_wrong_order_are_refused(client, conn, reset_db):
     clerk = one(conn, "SELECT employee_id FROM Employee WHERE store_id = 1 ORDER BY employee_id LIMIT 1")["employee_id"]
     sales_before = one(conn, "SELECT COUNT(*) AS n FROM Sale")["n"]
-    client.post("/online-orders/3/hand-over", data={"employee_id": clerk})
+    post(client, "/online-orders/3/hand-over", data={"employee_id": clerk})
     assert "Order 3 isn't packed yet. Mark it ready first." in text(page(client, "/online-orders"))
-    client.post("/online-orders/3/ready")
+    post(client, "/online-orders/3/ready")
     assert "Order 3 is ready." in text(page(client, "/online-orders"))
-    client.post("/online-orders/3/ready")
+    post(client, "/online-orders/3/ready")
     assert "Order 3 is already ready." in text(page(client, "/online-orders"))
     store_4 = one(conn, "SELECT employee_id FROM Employee WHERE store_id = 4 ORDER BY employee_id LIMIT 1")["employee_id"]
     for action, form in (("ready", {}), ("hand-over", {"employee_id": store_4}), ("cancel", {})):
-        client.post(f"/online-orders/2/{action}", data=form)
+        post(client, f"/online-orders/2/{action}", data=form)
         assert "Order 2 has already been handed over." in text(page(client, "/online-orders")), action
-    client.post("/online-orders/1/ready")
+    post(client, "/online-orders/1/ready")
     assert "Order 1 is already cancelled." in text(page(client, "/online-orders"))
-    assert client.post("/online-orders/999/ready").status_code == 404
+    assert post(client, "/online-orders/999/ready").status_code == 404
     assert one(conn, "SELECT status FROM Online_Order WHERE order_id = 3")["status"] == "Ready"
     assert one(conn, "SELECT status, sale_id FROM Online_Order WHERE order_id = 2") == {"status": "Completed", "sale_id": 3295}
     assert one(conn, "SELECT COUNT(*) AS n FROM Sale")["n"] == sales_before   # no second sale for order 2
 
 
 def test_staff_cancel_puts_the_items_back(client, conn, reset_db):
-    client.post("/online-orders/3/ready")                      # packed: now only the staff can cancel it
+    post(client, "/online-orders/3/ready")                      # packed: now only the staff can cancel it
     items = rows(conn, "SELECT product_id, quantity FROM Online_Order_Item WHERE order_id = 3")
     before = {i["product_id"]: stock(conn, 1, i["product_id"]) for i in items}
-    client.post("/online-orders/3/cancel", data={"store_id": "1"})
+    post(client, "/online-orders/3/cancel", data={"store_id": "1"})
     assert one(conn, "SELECT status FROM Online_Order WHERE order_id = 3")["status"] == "Cancelled"
     for i in items:
         assert stock(conn, 1, i["product_id"]) == before[i["product_id"]] + i["quantity"]
@@ -782,7 +837,7 @@ def test_staff_cancel_puts_the_items_back(client, conn, reset_db):
 
 def test_staff_pages_need_no_form_secret(client, conn, reset_db):
     # The staff pages are a separate, older part of the site, without accounts (see the README).
-    assert client.post("/online-orders/3/ready").status_code == 302
+    assert post(client, "/online-orders/3/ready").status_code == 302
 
 
 # ---------------------------------------------------------------- pages that update themselves
@@ -796,7 +851,7 @@ def test_live_requests_use_nothing_up(client, conn, reset_db):
     assert "Order 3 is cancelled." in text(html)
 
     order_id = place_order(client.application.test_client(), conn, LIU, 1)
-    client.post(f"/online-orders/{order_id}/ready")
+    post(client, f"/online-orders/{order_id}/ready")
     live = page(client, "/online-orders", headers={"X-Live": "1"})
     assert f"Order {order_id} is ready." not in text(live)
     assert f"Order {order_id} is ready." in text(page(client, "/online-orders"))
@@ -834,7 +889,7 @@ def test_chat_both_ways(client, conn, reset_db):
     assert one(conn, "SELECT COUNT(*) AS n FROM Chat_Message WHERE customer_id = 101 AND read_at IS NULL")["n"] == 0
     assert "Is the Fengjia store open on Sunday?" in text(thread)
     employee = one(conn, "SELECT employee_id, name, store_id FROM Employee WHERE store_id = 3 ORDER BY employee_id LIMIT 1")
-    response = staff.post("/customer-service/101", data={"employee_id": employee["employee_id"], "body": "Yes, 24 hours."})
+    response = post(staff, "/customer-service/101", data={"employee_id": employee["employee_id"], "body": "Yes, 24 hours."})
     assert response.headers["Location"] == f"/customer-service?customer_id=101&as={employee['employee_id']}#reply"
 
     html = page(client, "/app/")
@@ -872,11 +927,11 @@ def test_ask_about_an_order_starts_the_message(client):
 
 def test_staff_reply_rules(client, conn):
     before = one(conn, "SELECT COUNT(*) AS n FROM Chat_Message")["n"]
-    response = client.post("/customer-service/101", data={"employee_id": "abc", "body": "Hi there"})
+    response = post(client, "/customer-service/101", data={"employee_id": "abc", "body": "Hi there"})
     assert response.headers["Location"] == "/customer-service?customer_id=101&draft=Hi+there#reply"
     html = page(client, response.headers["Location"])
     assert "Choose who is replying." in text(html) and ">Hi there</textarea>" in html
-    assert client.post("/customer-service/9999", data={"employee_id": "1", "body": "Hi"}).status_code == 404
+    assert post(client, "/customer-service/9999", data={"employee_id": "1", "body": "Hi"}).status_code == 404
     assert one(conn, "SELECT COUNT(*) AS n FROM Chat_Message")["n"] == before
     assert client.get("/customer-service?customer_id=9999").status_code == 404
 

@@ -1,5 +1,5 @@
 {% extends "app/base.html" %}
-{% from "app/_ui.html" import icon, order_link %}
+{% from "app/_ui.html" import icon, order_link, receipt_link %}
 {% block title %}Orders{% endblock %}
 {% block content %}
 <header class="screen-head">
@@ -7,6 +7,7 @@
 </header>
 
 <div id="orders-live" data-live>
+{%- if open or done or counter %}
 {%- if open or done %}
 <section class="block" aria-labelledby="open-title">
   <h2 id="open-title">In progress</h2>
@@ -29,6 +30,20 @@
     {%- endfor %}
   </ul>
 </section>
+{%- endif %}
+{%- if counter %}
+<section class="block" aria-labelledby="counter-title">
+  <div class="block-head">
+    <h2 id="counter-title">In-store purchases</h2>
+    <p><a href="{{ url_for('member.receipts') }}">See all {{ counter[0].purchases|num }}</a></p>
+  </div>
+  <ul class="list">
+    {%- for r in counter %}
+    <li>{{ receipt_link(r) }}</li>
+    {%- endfor %}
+  </ul>
+</section>
+{%- endif %}
 {%- else %}
 <div class="empty-state">
   {{ icon("box") }}

@@ -51,6 +51,7 @@
       {%- endfor %}
     </ol>
     <form class="reply" id="reply" method="post" action="{{ url_for('service.reply', customer_id=customer.customer_id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <label class="field">
         <span class="field-label">Reply as</span>
         <select name="employee_id">

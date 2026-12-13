@@ -86,7 +86,8 @@
   <section class="shop-results" aria-labelledby="results-title" data-shop-results>
     <div class="results-head">
       <h2 id="results-title" tabindex="-1">
-        {%- if q %}{{ products|length }} {{ "product matches" if products|length == 1 else "products match" }} “{{ q }}”
+        {%- if elsewhere %}No results for “{{ q }}” in {{ category.category_name }}
+        {%- elif q %}{{ products|length }} {{ "product matches" if products|length == 1 else "products match" }} “{{ q }}”
         {%- else %}{{ products|length }} {{ "product" if products|length == 1 else "products" }}{% endif %}</h2>
       <label class="sort-by">
         <span>Sort by</span>
@@ -108,6 +109,9 @@
       {%- endif %}
       <li><a class="chips-clear" href="{{ shop_url(in_stock=None, price=None, min=None, max=None) }}" data-shop-link>Clear filters</a></li>
     </ul>
+    {%- endif %}
+    {%- if elsewhere %}
+    <p class="results-note">Showing {{ products|length }} {{ "match" if products|length == 1 else "matches" }} from other categories.</p>
     {%- endif %}
     {%- if products %}
     <ul class="products">

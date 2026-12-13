@@ -133,6 +133,27 @@ LIMIT %(limit)s""", {"member_id": member_id, "store_id": store_id, "limit": limi
 
 # ---------------------------------------------------------------- receipts
 
+def counter_purchases(conn, member_id, limit=5):
+    """The newest purchases at the counter with the member card, for the Orders screen:
+    sales that no app order became (NOT EXISTS). purchases = how many there are in all
+    (COUNT(*) OVER () counts the groups before LIMIT keeps the newest)."""
+    return _query(conn, "Your purchases at the counter, newest first", """
+SELECT s.sale_id, s.sale_time, st.store_name,
+       SUM(si.quantity * si.unit_price)                                AS total,
+       FLOOR(SUM(si.quantity * si.unit_price) / %(nt_per_point)s)     AS points,
+       COUNT(*) OVER ()                                                AS purchases
+FROM Sale s
+JOIN Store     st ON st.store_id = s.store_id
+JOIN Sale_Item si ON si.sale_id  = s.sale_id
+WHERE s.member_id = %(member_id)s
+  AND s.sale_time < %(cutoff)s
+  AND NOT EXISTS (SELECT 1 FROM Online_Order o WHERE o.sale_id = s.sale_id)
+GROUP BY s.sale_id, s.sale_time, st.store_name
+ORDER BY s.sale_time DESC, s.sale_id DESC
+LIMIT %(limit)s""", {"member_id": member_id, "nt_per_point": NT_PER_POINT, "limit": limit,
+                     "cutoff": sales_cutoff()})
+
+
 def receipts(conn, member_id, limit=None):
     """Every purchase, newest first, with its total and points."""
     limit_line = "LIMIT %(limit)s" if limit else ""

@@ -166,6 +166,8 @@ def screens(client):
     yield app, "Shop", "/app/shop", visit(client, "GET", "/app/shop")
     yield app, "Shop: a search in one category", "/app/shop?q=tea&category=2",\
         visit(client, "GET", "/app/shop?q=tea&category=2")
+    yield app, "Shop: nothing in the category, so every category", "/app/shop?q=water&category=3",\
+        visit(client, "GET", "/app/shop?q=water&category=3")
     yield app, "Shop: in stock, NT$31 to 50", "/app/shop?in_stock=1&price=30-to-50",\
         visit(client, "GET", "/app/shop?in_stock=1&price=30-to-50")
     yield app, "Shop: a price typed in, NT$20 to 40", "/app/shop?min=20&max=40",\
