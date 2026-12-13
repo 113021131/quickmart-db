@@ -141,10 +141,8 @@
         <h2 id="foot-stores">Stores</h2>
         <ul class="foot-stores" aria-labelledby="foot-stores">
           {%- for s in g.stores %}
-          {%- set place = [s.district] if s.district != s.store_name|store_short else [] %}
-          {%- set about = place + (["open 24 hours"] if s.open_24h else []) %}
           <li><a href="{{ url_for('customer.stores') }}">{{ s.store_name|store_short }}</a>
-            {%- if about %}<span>{{ about|join(" · ") }}</span>{% endif %}</li>
+            <span>{{ s.district }} · {{ "open 24 hours" if s.open_24h else "open 07:00–23:00" }}</span></li>
           {%- endfor %}
         </ul>
       </div>
@@ -153,7 +151,7 @@
     <div class="foot-base">
       <div class="wrap foot-base-row">
         <p>© 2026 QuickMart. A class project for Introduction to Database Systems, Asia University.</p>
-        <p><a href="{{ url_for('customer.photos') }}">Photos from Pixabay</a><a href="{{ url_for('pages.dashboard') }}">Staff pages</a></p>
+        <p><a href="{{ url_for('pages.dashboard') }}">Staff pages</a></p>
       </div>
     </div>
   </footer>

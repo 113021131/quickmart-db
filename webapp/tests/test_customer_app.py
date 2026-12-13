@@ -1179,7 +1179,7 @@ def test_no_screen_shows_sql(client, path, who):
     html = page(client, path)
     for sql_word in ("Show SQL", "sql-panel", "<pre><code>", "SELECT ", "START TRANSACTION"):
         assert sql_word not in html, sql_word
-    assert '<footer class="site-foot">' in html and "Photos from Pixabay" in html
+    assert '<footer class="site-foot">' in html and "Photos from Pixabay" not in html
 
 
 def test_actions_return_their_whole_transaction(conn, reset_db):
