@@ -65,7 +65,7 @@ Explanations and sample results are in [docs/queries.md](docs/queries.md).
 
 | Name | GitHub | Working on |
 |---|---|---|
-| Kenly Nathannael Tandarto | @113021131 | |
+| Kenly Nathannael Tandarto | @113021131 | ga kerja|
 | | | |
 | | | |
 
