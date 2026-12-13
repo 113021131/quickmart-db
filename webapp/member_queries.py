@@ -12,6 +12,7 @@ Each function returns db.run_query()'s result plus a title, so a screen can show
 """
 from datetime import timedelta
 
+from customer_queries import MEMBER_RATE
 from db import run_query, sales_cutoff, sales_end
 
 NT_PER_POINT = 50
@@ -86,9 +87,10 @@ ORDER BY year, month""", {"member_id": member_id, "start": first_of_last,
 
 # ---------------------------------------------------------------- products
 
-def picks_for_you(conn, member_id, limit=3):
+def picks_for_you(conn, member_id, store_id, limit=3):
     """Products this member has never bought that other shoppers often buy together with
-    something this member does buy (the idea of Q4, for one person)."""
+    something this member does buy (the idea of Q4, for one person), with the price and
+    the stock at the member's store, for the product cards."""
     return _query(conn, "Picked for you: often bought with what you buy", """
 WITH mine AS (
     SELECT DISTINCT si.product_id
@@ -113,14 +115,18 @@ best AS (
                               ORDER BY times_together DESC, my_product) AS rn
     FROM pairs
 )
-SELECT p.product_id, p.product_name, p.unit_price,
+SELECT p.product_id, p.product_name, p.category_id, p.unit_price,
+       FLOOR(p.unit_price * %(member_rate)s) AS member_price,
+       ss.quantity AS in_stock, ss.reorder_level,
        mp.product_name AS bought_with, best.times_together
 FROM best
 JOIN Product p  ON p.product_id  = best.new_product
 JOIN Product mp ON mp.product_id = best.my_product
+LEFT JOIN Store_Stock ss ON ss.product_id = p.product_id AND ss.store_id = %(store_id)s
 WHERE best.rn = 1
 ORDER BY best.times_together DESC, p.product_name
-LIMIT %(limit)s""", {"member_id": member_id, "limit": limit, "cutoff": sales_cutoff()})
+LIMIT %(limit)s""", {"member_id": member_id, "store_id": store_id, "limit": limit,
+                     "member_rate": MEMBER_RATE, "cutoff": sales_cutoff()})
 
 
 

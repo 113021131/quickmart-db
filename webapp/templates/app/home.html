@@ -167,24 +167,18 @@
 {%- endcall %}
 {%- endif %}
 
+{#- Picked for you: what other shoppers buy with the member's own purchases. #}
 {%- if picks %}
 <section class="block" aria-labelledby="picks-title">
-  <h2 id="picks-title">Picked for you</h2>
-  <p class="block-sub">Other shoppers often buy these with things you buy.</p>
-  <ul class="list picks">
+  <div class="block-head">
+    <h2 id="picks-title">Picked for you</h2>
+    {%- if picks.rows %}<p>From your receipts</p>{% endif %}
+  </div>
+  <ul class="products picks">
     {%- for p in picks.rows %}
-    <li>
-      <a class="row-link" href="{{ url_for('customer.product', product_id=p.product_id) }}">
-        <span class="row-main">
-          <span class="row-title">{{ p.product_name }}</span>
-          <span class="row-sub">Goes with your {{ p.bought_with }}</span>
-        </span>
-        <span class="row-end"><span class="row-title">{{ member_price(p.unit_price)|money }}</span>
-          <span class="row-sub">Member price</span></span>
-      </a>
-    </li>
+    {{ product_card(p, "pick-") }}
     {%- else %}
-    <li class="list-empty">Picks show up here after your first purchase.</li>
+    <li class="empty">Picks show up here after your first purchase.</li>
     {%- endfor %}
   </ul>
 </section>

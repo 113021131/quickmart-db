@@ -964,10 +964,12 @@ def test_home_card_and_picks(client, conn):
         if b not in best or (n, -a) > (best[b][1], -best[b][0]):
             best[b] = (a, n)
     expected = sorted(best, key=lambda b: (-best[b][1], names[b]))[:4]
-    picks = [text(a) for a in re.findall(r'<a class="row-link".*?</a>', section(html, "picks-title"), re.S)]
-    assert len(picks) == 4
-    for b, line in zip(expected, picks, strict=True):
-        assert line.startswith(f"{names[b]} Goes with your {names[best[b][0]]} ")
+    # Each pick is a product card that says what it goes with, and can go in the cart.
+    shelf = section(html, "picks-title")
+    picks = [tuple(map(unescape, found)) for found in re.findall(
+        r'class="product-name">([^<]+)</span><span class="product-note">Goes with your ([^<]+)</span>', shelf)]
+    assert picks == [(names[b], names[best[b][0]]) for b in expected]
+    assert shelf.count('<li class="product"') == 4 and 'id="pick-p-' in shelf
 
 
 def test_card_points_and_latest(client, conn):

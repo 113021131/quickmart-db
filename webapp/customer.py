@@ -272,7 +272,7 @@ def home():
     card = picks = None
     if is_member():
         card = mq.member_card(conn, g.customer["member_id"])
-        picks = mq.picks_for_you(conn, g.customer["member_id"], limit=4)
+        picks = mq.picks_for_you(conn, g.customer["member_id"], store_id, limit=4)
     return render_template("app/home.html", store=store, popular=popular["rows"],
                            categories=g.categories, open_orders=open_orders,
                            card=card["rows"][0] if card else None, picks=picks,

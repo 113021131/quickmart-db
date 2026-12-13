@@ -2,11 +2,49 @@
 (() => {
   "use strict";
 
-  // 1. A filter dropdown reloads the page as soon as you pick a value.
+  // 1. Filters change the page as soon as you change them, with no Show button to press
+  //    (it is in <noscript>, for a browser without JavaScript). A dropdown, or a day picked
+  //    on the calendar, reloads the page at once. A date or number typed with the keyboard
+  //    reloads it a second after you stop typing, or at once on Enter or when you leave
+  //    the field, so the page doesn't reload halfway through typing "12".
+  const send = (form) => {
+    if (form.requestSubmit) form.requestSubmit();  // checks the fields first, like a button would
+    else if (form.reportValidity()) form.submit();
+  };
   for (const select of document.querySelectorAll("select[data-autosubmit]")) {
-    select.addEventListener("change", () => {
-      if (select.form.requestSubmit) select.form.requestSubmit();
-      else select.form.submit();
+    select.addEventListener("change", () => send(select.form));
+  }
+  const PAUSE = 1000;  // ms without a key press that counts as done typing
+  for (const form of document.querySelectorAll("form[data-autoupdate]")) {
+    let typing = null;  // the field being typed in
+    let timer = 0;
+    const changed = (field) => field.value !== "" && field.value !== field.defaultValue;
+    form.addEventListener("keydown", (event) => {
+      if (!event.target.matches("input")) return;
+      if (event.key === "Enter") {
+        event.preventDefault();
+        clearTimeout(timer);
+        typing = null;
+        send(form);
+      } else if (!["Tab", "Shift", "Escape"].includes(event.key)) {
+        typing = event.target;
+      }
+    });
+    form.addEventListener("input", (event) => {
+      if (event.target !== typing) return;
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        if (changed(typing) && typing.checkValidity()) send(form);
+      }, PAUSE);
+    });
+    form.addEventListener("change", (event) => {
+      if (event.target.matches("input") && event.target !== typing) send(form);  // picked, not typed
+    });
+    form.addEventListener("focusout", (event) => {
+      if (event.target !== typing) return;
+      clearTimeout(timer);
+      typing = null;
+      if (changed(event.target)) send(form);
     });
   }
 

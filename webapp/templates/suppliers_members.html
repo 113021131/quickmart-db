@@ -26,11 +26,11 @@
     <h2>Top members</h2>
     <p class="sub">Who spent the most from {{ start|long_date }} to {{ end|long_date }}, and what they buy most.</p>
   </div>
-  <form class="filters filters-in-card" method="get" action="{{ url_for('pages.suppliers_members') }}#members">
+  <form class="filters filters-in-card" method="get" data-autoupdate action="{{ url_for('pages.suppliers_members') }}#members">
     {{ date_field("start", "From", start) }}
     {{ date_field("end", "To", end) }}
     {{ number_field("limit", "Show top", limit, max=100) }}
-    <button class="btn" type="submit">Show</button>
+    <noscript><button class="btn" type="submit">Show</button></noscript>
     {{ quick_date_links(start, end, anchor="members") }}
   </form>
   {{ data_table(members, [

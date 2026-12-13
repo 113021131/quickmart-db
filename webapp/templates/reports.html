@@ -7,11 +7,11 @@
   <p class="lede">{{ start|long_date }} to {{ end|long_date }}, {{ store.store_name if store else "all stores" }}.</p>
 </div>
 
-<form class="filters" method="get" action="{{ url_for('pages.reports_page') }}">
+<form class="filters" method="get" data-autoupdate action="{{ url_for('pages.reports_page') }}">
   {{ store_select(stores, store) }}
   {{ date_field("start", "From", start) }}
   {{ date_field("end", "To", end) }}
-  <button class="btn" type="submit">Show</button>
+  <noscript><button class="btn" type="submit">Show</button></noscript>
   {{ quick_date_links(start, end) }}
 </form>
 

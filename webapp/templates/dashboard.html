@@ -7,10 +7,10 @@
   <p class="lede">Sales on {{ day|long_date }}, {{ store.store_name if store else "all stores" }}.</p>
 </div>
 
-<form class="filters" method="get" action="{{ url_for('pages.dashboard') }}">
+<form class="filters" method="get" data-autoupdate action="{{ url_for('pages.dashboard') }}">
   {{ date_field("day", "Day", day) }}
   {{ store_select(stores, store) }}
-  <button class="btn" type="submit">Show</button>
+  <noscript><button class="btn" type="submit">Show</button></noscript>
   <span class="day-step">
     <a class="btn" href="{{ this_page_with(day=day_before.isoformat()) }}" aria-label="Previous day, {{ day_before|long_date }}"><span aria-hidden="true">‹</span> Previous day</a>
     {%- if day_after %}

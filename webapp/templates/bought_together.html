@@ -7,12 +7,12 @@
   <p class="lede">Products that customers buy in the same checkout, {{ start|long_date }} to {{ end|long_date }}.</p>
 </div>
 
-<form class="filters" method="get" action="{{ url_for('pages.bought_together') }}">
+<form class="filters" method="get" data-autoupdate action="{{ url_for('pages.bought_together') }}">
   {{ date_field("start", "From", start) }}
   {{ date_field("end", "To", end) }}
   {{ number_field("min_times", "Bought together at least", min_times) }}
   {{ number_field("limit", "Show top", limit, max=100) }}
-  <button class="btn" type="submit">Show</button>
+  <noscript><button class="btn" type="submit">Show</button></noscript>
   {{ quick_date_links(start, end) }}
 </form>
 

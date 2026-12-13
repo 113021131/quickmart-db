@@ -10,7 +10,7 @@ store 1 (QuickMart Asia University) and the demo accounts.
 - A button that changes data runs **one transaction**: everything between
   `START TRANSACTION` and `COMMIT` happens together, or not at all.
 
-Made by `webapp/sql_doc.py` on 12 Dec 2026. To update it after changing a query,
+Made by `webapp/sql_doc.py` on 13 Dec 2026. To update it after changing a query,
 run `python sql_doc.py` in the webapp folder.
 
 ## Contents
@@ -145,7 +145,7 @@ ORDER BY ss.product_id
 FOR UPDATE OF ss;
 
 INSERT INTO Sale (store_id, employee_id, member_id, sale_time, payment_method)
-VALUES (1, 1, NULL, '2026-11-30 13:54:32', 'Cash');
+VALUES (1, 1, NULL, '2026-11-30 19:48:45', 'Cash');
 
 INSERT INTO Sale_Item (sale_id, product_id, quantity, unit_price)
 VALUES (3298, 1, 10, 25.00);
@@ -475,7 +475,7 @@ WHERE order_id = 6
 FOR UPDATE;
 
 UPDATE Online_Order
-SET status = 'Ready', ready_at = '2026-11-30 13:54:37'
+SET status = 'Ready', ready_at = '2026-11-30 19:48:47'
 WHERE order_id = 6;
 
 COMMIT;
@@ -502,7 +502,7 @@ WHERE e.employee_id = 1 AND e.store_id = 1;
 SELECT member_id FROM Customer WHERE customer_id = 87;
 
 INSERT INTO Sale (store_id, employee_id, member_id, sale_time, payment_method)
-VALUES (1, 1, 87, '2026-11-30 13:54:37', 'LINE Pay');
+VALUES (1, 1, 87, '2026-11-30 19:48:48', 'LINE Pay');
 
 INSERT INTO Sale_Item (sale_id, product_id, quantity, unit_price)
 SELECT 3299, product_id, quantity, unit_price
@@ -536,7 +536,7 @@ SET ss.quantity = ss.quantity + oi.quantity
 WHERE oi.order_id = 3 AND ss.store_id = 1;
 
 UPDATE Online_Order
-SET status = 'Cancelled', cancelled_at = '2026-11-30 13:54:37'
+SET status = 'Cancelled', cancelled_at = '2026-11-30 19:48:48'
 WHERE order_id = 3;
 
 COMMIT;
@@ -632,7 +632,7 @@ ORDER BY o.placed_at
 START TRANSACTION;
 
 UPDATE Chat_Message
-SET read_at = '2026-11-30 13:54:37'
+SET read_at = '2026-11-30 19:48:48'
 WHERE customer_id = 101 AND employee_id IS NULL AND read_at IS NULL;
 
 COMMIT;
@@ -684,10 +684,10 @@ SELECT employee_id FROM Employee WHERE employee_id = 1;
 SELECT customer_id FROM Customer WHERE customer_id = 101;
 
 INSERT INTO Chat_Message (customer_id, employee_id, body, sent_at)
-VALUES (101, 1, 'Yes, Dali has 5 left. We can keep one for you.', '2026-11-30 13:54:38');
+VALUES (101, 1, 'Yes, Dali has 5 left. We can keep one for you.', '2026-11-30 19:48:48');
 
 UPDATE Chat_Message
-SET read_at = '2026-11-30 13:54:38'
+SET read_at = '2026-11-30 19:48:48'
 WHERE customer_id = 101 AND employee_id IS NULL AND read_at IS NULL;
 
 COMMIT;
@@ -1095,11 +1095,14 @@ best AS (
                               ORDER BY times_together DESC, my_product) AS rn
     FROM pairs
 )
-SELECT p.product_id, p.product_name, p.unit_price,
+SELECT p.product_id, p.product_name, p.category_id, p.unit_price,
+       FLOOR(p.unit_price * 0.9) AS member_price,
+       ss.quantity AS in_stock, ss.reorder_level,
        mp.product_name AS bought_with, best.times_together
 FROM best
 JOIN Product p  ON p.product_id  = best.new_product
 JOIN Product mp ON mp.product_id = best.my_product
+LEFT JOIN Store_Stock ss ON ss.product_id = p.product_id AND ss.store_id = 1
 WHERE best.rn = 1
 ORDER BY best.times_together DESC, p.product_name
 LIMIT 4
@@ -1336,7 +1339,7 @@ FOR UPDATE OF ss;
 
 INSERT INTO Online_Order (customer_id, store_id, fulfilment, delivery_address, delivery_fee,
                           payment_method, status, placed_at)
-VALUES (87, 1, 'Pickup', NULL, 0, 'LINE Pay', 'Placed', '2026-11-30 13:54:35');
+VALUES (87, 1, 'Pickup', NULL, 0, 'LINE Pay', 'Placed', '2026-11-30 19:48:46');
 
 INSERT INTO Online_Order_Item (order_id, product_id, quantity, unit_price)
 VALUES (6, 1, 2, 22);
@@ -1432,7 +1435,7 @@ SET ss.quantity = ss.quantity + oi.quantity
 WHERE oi.order_id = 7 AND ss.store_id = 1;
 
 UPDATE Online_Order
-SET status = 'Cancelled', cancelled_at = '2026-11-30 13:54:35'
+SET status = 'Cancelled', cancelled_at = '2026-11-30 19:48:46'
 WHERE order_id = 7;
 
 COMMIT;
@@ -1448,7 +1451,7 @@ COMMIT;
 START TRANSACTION;
 
 UPDATE Chat_Message
-SET read_at = '2026-11-30 13:54:35'
+SET read_at = '2026-11-30 19:48:47'
 WHERE customer_id = 101 AND employee_id IS NOT NULL AND read_at IS NULL;
 
 COMMIT;
@@ -1478,10 +1481,10 @@ START TRANSACTION;
 SELECT customer_id FROM Customer WHERE customer_id = 101;
 
 INSERT INTO Chat_Message (customer_id, employee_id, body, sent_at)
-VALUES (101, NULL, 'Hi, is the Melon Bun in stock at Dali this afternoon?', '2026-11-30 13:54:35');
+VALUES (101, NULL, 'Hi, is the Melon Bun in stock at Dali this afternoon?', '2026-11-30 19:48:47');
 
 UPDATE Chat_Message
-SET read_at = '2026-11-30 13:54:35'
+SET read_at = '2026-11-30 19:48:47'
 WHERE customer_id = 101 AND employee_id IS NOT NULL AND read_at IS NULL;
 
 COMMIT;
@@ -1514,7 +1517,7 @@ WHERE customer_id = 101
 FOR UPDATE;
 
 INSERT INTO Member (name, phone, joined_at)
-VALUES ('Kao Ting-Yu', '0912345678', '2026-11-30 13:54:35');
+VALUES ('Kao Ting-Yu', '0912345678', '2026-11-30 19:48:47');
 
 UPDATE Customer
 SET member_id = 101
@@ -1824,7 +1827,7 @@ Nothing more than the queries above.
 START TRANSACTION;
 
 INSERT INTO Customer (name, email, password_hash, member_id, created_at)
-VALUES ('Lin Mei-Hua', 'lin.meihua@example.com', '(the password hash, not shown)', NULL, '2026-11-30 13:54:37');
+VALUES ('Lin Mei-Hua', 'lin.meihua@example.com', '(the password hash, not shown)', NULL, '2026-11-30 19:48:47');
 
 COMMIT;
 ```

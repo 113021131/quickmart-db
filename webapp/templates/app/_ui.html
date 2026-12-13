@@ -151,7 +151,11 @@
   <a class="product-link" href="{{ url_for('customer.product', product_id=p.product_id) }}">
     <span class="product-pic">{{ product_art(p.category_id, p.product_name) }}
       {%- if size %}<span class="size-tag" aria-hidden="true">{{ size }}</span>{% endif %}</span>
+    {%- if p.bought_with %}
+    <span class="product-text"><span class="product-name">{{ p.product_name }}</span><span class="product-note">Goes with your {{ p.bought_with }}</span></span>
+    {%- else %}
     <span class="product-name">{{ p.product_name }}</span>
+    {%- endif %}
   </a>
   {{ price(p) }}
   <div class="product-foot">

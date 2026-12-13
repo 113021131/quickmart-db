@@ -7,10 +7,10 @@
   <p class="lede">What to order, and what isn't selling, {{ store.store_name if store else "at every store" }}, on {{ as_of|long_date }}.</p>
 </div>
 
-<form class="filters" method="get" action="{{ url_for('pages.restock') }}">
+<form class="filters" method="get" data-autoupdate action="{{ url_for('pages.restock') }}">
   {{ store_select(stores, store) }}
   {{ date_field("as_of", "As of", as_of) }}
-  <button class="btn" type="submit">Show</button>
+  <noscript><button class="btn" type="submit">Show</button></noscript>
 </form>
 
 {#- As of today, the lists keep themselves up to date (live.js): a sale can put a product on them. #}

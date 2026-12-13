@@ -728,6 +728,19 @@ select { padding-right: 36px; -webkit-appearance: none; appearance: none; cursor
 .poster-link:hover { color: var(--tone-ink); }
 .shelf-poster .art { width: 84px; margin-top: auto; border-radius: 16px; transform: rotate(-5deg); --tint: var(--surface); }
 .shelf-track { display: flex; gap: 10px; margin: 0; padding: 0; list-style: none; }
+/* Picked for you: four cards (two rows of two on a phone). Under each name, what it goes
+   with; the price and Add sit at the bottom, so they line up along a row. */
+.product-text { display: flex; flex-direction: column; gap: 2px; font-size: 15px; }
+.product-text .product-name { min-height: 0; }
+.product-note {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+  padding: 0 2px; color: var(--ink-2); font-size: 13px; line-height: 1.3;
+}
+.picks .product .price { margin-top: auto; }
+.picks .product-foot { margin-top: 0; }
+@media (min-width: 600px) {
+  .products.picks { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
 .shelf-track .product { flex: 0 0 152px; scroll-snap-align: start; border-color: transparent; box-shadow: 0 1px 3px rgba(29, 36, 51, 0.08); }
 .block-head > p { color: var(--ink-2); font-size: 14px; font-weight: 500; }
 
@@ -1137,9 +1150,9 @@ details[open] > summary .when-closed { display: none; }
   .shop-head-art .art:nth-child(3) { display: grid; }
   /* The poster stays put while the products slide under it. */
   .shelf-scroll { padding: 16px; scroll-padding: 0 16px 0 222px; }
-  .shelf-poster {
-    position: sticky; left: 0; z-index: 2; flex-basis: 212px; margin-left: -16px; padding: 2px 16px 0;
-    background: var(--band); scroll-snap-align: none;
+  .shelf-poster {  /* from the band's left edge, top to bottom: nothing shows beside it */
+    position: sticky; left: -16px; z-index: 2; flex-basis: 212px; margin: -16px 0 -16px -16px; padding: 18px 16px 16px;
+    border-radius: 18px 0 0 18px; background: var(--band); scroll-snap-align: none;
   }
   .shelf-poster .art { width: 96px; }
   .poster-title { font-size: 19px; }
