@@ -11,6 +11,7 @@ PAGES = {
     "/online-orders": "Online orders",
     "/customer-service": "Customer service",
     "/restock": "Restock alerts",
+    "/inventory": "Inventory",
     "/": "Dashboard",
     "/reports": "Reports",
     "/bought-together": "Bought together",

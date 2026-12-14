@@ -80,5 +80,6 @@ The course requires us to state how AI was used. Claude (Anthropic) helped with:
 - the 8 queries
 - the Flask webpage in `webapp/`: the back end (API, checkout transaction), the six staff pages, the customer app (`/app`: shop, accounts, online orders, chat, membership), the staff's Online orders and Customer service pages, and their tests
 - the four customer-app tables in `schema.sql` (part 2 of the design), their sample data and the part 2 ER diagram
+- the staff **Inventory** page in `webapp/` (cost, price and stock of each product; adding and taking away stock) and its tests
 
 Each of us reviewed and can explain the parts we present. This section is updated as the project goes on.
