@@ -132,6 +132,7 @@ def index():
             "GET  /api/stores",
             "GET  /api/stores/<store_id>/employees",
             "GET  /api/stores/<store_id>/products",
+            "GET  /api/stores/<store_id>/inventory?q=",
             "GET  /api/members?q=",
             "GET  /api/payment-methods",
             "POST /api/checkout",
@@ -183,6 +184,13 @@ def list_store_products(store_id):
     conn = get_db()
     require_store(conn, store_id)
     return reports.store_products(conn, store_id)
+
+
+@app.get("/api/stores/<int:store_id>/inventory")
+def list_store_inventory(store_id):
+    conn = get_db()
+    require_store(conn, store_id)
+    return reports.inventory(conn, store_id, request.args.get("q", "").strip()[:80] or None)
 
 
 @app.get("/api/members")

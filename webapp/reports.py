@@ -414,3 +414,39 @@ LIMIT 20""", {"pattern": f"%{search}%"})
 SELECT member_id, name, phone
 FROM Member
 ORDER BY name""")
+
+
+# ---------------------------------------------------------------- the Inventory page
+
+def inventory(conn, store_id, search=None):
+    """The Inventory page: every product a store sells, with what it costs, what it sells
+    for, the profit on one, and the stock. value_at_cost and value_at_price are what that
+    stock is worth (for the totals at the top of the page). search: part of the product's
+    name or its barcode."""
+    search_filter = """
+  AND (p.product_name LIKE %(pattern)s OR p.barcode LIKE %(pattern)s)""" if search else ""
+    sql = f"""
+SELECT p.product_id,
+       c.category_name,
+       p.product_name,
+       p.barcode,
+       p.unit_cost,
+       p.unit_price,
+       p.unit_price - p.unit_cost                  AS unit_profit,
+       ROUND(100 * (p.unit_price - p.unit_cost) / NULLIF(p.unit_price, 0), 1)
+                                                   AS margin_pct,
+       ss.quantity                                 AS in_stock,
+       ss.reorder_level,
+       ss.quantity * p.unit_cost                   AS value_at_cost,
+       ss.quantity * p.unit_price                  AS value_at_price
+FROM Store_Stock ss
+JOIN Product  p ON p.product_id  = ss.product_id
+JOIN Category c ON c.category_id = p.category_id
+WHERE ss.store_id = %(store_id)s{search_filter}
+ORDER BY c.category_name, p.product_name"""
+    params = {"store_id": store_id}
+    if search:
+        # A % or _ typed in the search box means itself, not "anything".
+        escaped = search.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        params["pattern"] = f"%{escaped}%"
+    return _report(conn, "Inventory", "Cost, price and stock", sql, params)

@@ -39,6 +39,7 @@ ACTION_TITLES = {
     "complete_order": "Handing an order over: it becomes a sale",
     "send_message": "Sending a message",
     "mark_read": "Marking the new messages as read",
+    "adjust_stock": "Changing the stock of one product",
 }
 # Asked on every customer screen (the header) or every staff page with a store menu:
 # listed once, at the top of their part, instead of under every screen.
@@ -154,6 +155,12 @@ def screens(client):
         "store_id": 1, "employee_id": cashier, "member_id": None, "payment_method": "Cash",
         "items": [{"product_id": 1, "quantity": 10}]})
     yield staff, "Restock alerts", "/restock", visit(client, "GET", "/restock")
+    yield staff, "Inventory", "/inventory", visit(client, "GET", "/inventory")
+    yield staff, "Inventory: a search", "/inventory?q=tea", visit(client, "GET", "/inventory?q=tea")
+    yield staff, "Inventory: + (add 24 to the stock)", "POST /inventory/2", visit(client, "POST", "/inventory/2", data={
+        "store_id": 1, "amount": 24, "change": "add"})
+    yield staff, "Inventory: − (take 3 away)", "POST /inventory/2", visit(client, "POST", "/inventory/2", data={
+        "store_id": 1, "amount": 3, "change": "remove"})
     yield staff, "Reports", "/reports", visit(client, "GET", "/reports")
     yield staff, "Bought together", "/bought-together", visit(client, "GET", "/bought-together")
     yield staff, "Suppliers & members", "/suppliers-members", visit(client, "GET", "/suppliers-members")

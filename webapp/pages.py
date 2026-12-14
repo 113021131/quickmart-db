@@ -8,6 +8,7 @@ Page              Address              Queries
 Dashboard         /                    dashboard (per store + by hour)
 Checkout          /checkout            stores, employees, members, products; the sale goes to POST /api/checkout
 Restock alerts    /restock             Q1, Q8
+Inventory         /inventory           inventory (cost, price, stock); + and − go to POST /inventory/<product_id>
 Reports           /reports             Q3, Q2, Q7
 Bought together   /bought-together     Q4
 Suppliers & members /suppliers-members Q5, Q6
@@ -20,11 +21,13 @@ from types import SimpleNamespace
 
 from datetime import timedelta
 
-from flask import Blueprint, abort, render_template, request, url_for
+from flask import Blueprint, abort, flash, get_flashed_messages, redirect, render_template, request, url_for
 
 import reports
+import stock
 from charts import hour_chart
 from checkout import PAYMENT_METHODS
+from customer_actions import ActionError
 from db import app_today, get_db, today_is_fixed
 from params import arg_date, arg_int, date_range
 
@@ -38,6 +41,7 @@ NAV = [
         ("service.online_orders", "Online orders", "orders"),
         ("service.customer_service", "Customer service", "chat"),
         ("pages.restock", "Restock alerts", "restock"),
+        ("pages.inventory", "Inventory", "inventory"),
     ]),
     ("Analysis", [
         ("pages.dashboard", "Dashboard", "dashboard"),
@@ -246,6 +250,78 @@ def restock():
     return render_template("restock.html", stores=stores, store=store, as_of=as_of,
                            alerts=alerts, levels=levels,
                            slow=reports.slow_moving_stock(conn, as_of, store_id))
+
+
+@bp.get("/inventory")
+def inventory():
+    """Every product of one store: cost, price, margin and stock, with − and + to change the stock."""
+    conn = get_db()
+    stores = reports.stores(conn)["rows"]
+    if not stores:
+        abort(404, "There are no stores in the database. Load seed.sql first.")
+    store_id = arg_int("store_id", stores[0]["store_id"])
+    store = next((s for s in stores if s["store_id"] == store_id), None)
+    if store is None:
+        abort(404, f"There is no store {store_id}.")
+    search = request.args.get("q", "").strip()[:80]
+    report = reports.inventory(conn, store_id, search or None)
+    rows = report["rows"]
+    totals = {
+        "products": len(rows),
+        "units": sum(r["in_stock"] for r in rows),
+        "at_cost": sum((r["value_at_cost"] for r in rows), Decimal(0)),
+        "at_price": sum((r["value_at_price"] for r in rows), Decimal(0)),
+        "to_restock": sum(1 for r in rows if stock_level(r["in_stock"], r["reorder_level"])),
+    }
+    # After + or −, the page opens at that product, and the message goes under its row.
+    changed = arg_int("changed")
+    if changed not in {r["product_id"] for r in rows}:
+        changed = None
+    return render_template("inventory.html", stores=stores, store=store, search=search, report=report,
+                           totals=totals, changed=changed, max_change=stock.MAX_CHANGE,
+                           messages=get_flashed_messages(with_categories=True))
+
+
+@bp.post("/inventory/<int:product_id>")
+def change_stock(product_id):
+    """+ adds the amount to the stock, − takes it away. Then back to the same row of the page."""
+    store_id = request.form.get("store_id", "")
+    if not store_id.isdigit():
+        abort(400, "Choose a store.")
+    search = request.form.get("q", "").strip()[:80]
+    back = url_for("pages.inventory", store_id=store_id, q=search or None,
+                   changed=product_id, _anchor=f"product-{product_id}")
+    amount = request.form.get("amount", "").strip()
+    direction = request.form.get("change")
+    if direction not in ("add", "remove"):
+        flash("Press + to add to the stock, or − to take some away.", "error")
+        return redirect(back)
+    if not amount.isdigit() or not 1 <= int(amount) <= stock.MAX_CHANGE:
+        flash(f"Type how many: a whole number from 1 to {stock.MAX_CHANGE:,}.", "error")
+        return redirect(back)
+    change = int(amount) if direction == "add" else -int(amount)
+    try:
+        done = stock.adjust_stock(get_db(), int(store_id), product_id, change)
+    except ActionError as e:
+        if e.status == 404:
+            abort(404, e.message)
+        flash(e.message, "error")
+    else:
+        flash(stock_change_message(done))
+    return redirect(back)
+
+
+def stock_change_message(done):
+    """Added 10 Green Tea 600ml: 32 → 42 in stock. It's off Restock alerts."""
+    before, after, level = done["stock_before"], done["stock_after"], done["reorder_level"]
+    what = f"Added {done['change']:,}" if done["change"] > 0 else f"Took away {-done['change']:,}"
+    message = f"{what} {done['product_name']}: {before:,} → {after:,} in stock."
+    # The same test as Q1 (Restock alerts): at or below the reorder level.
+    if after <= level < before:
+        message += " It's now on Restock alerts."
+    elif before <= level < after:
+        message += " It's off Restock alerts."
+    return message
 
 
 @bp.get("/reports")

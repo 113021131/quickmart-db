@@ -1,0 +1,119 @@
+{% extends "base.html" %}
+{% from "_macros.html" import store_select, stock_flag %}
+{% block title %}Inventory{% endblock %}
+{% block content %}
+{#- The message after + or −: under the row that changed, or at the top if that row isn't shown. #}
+{%- set notices %}
+{%- for category, message in messages %}
+<p class="notice {{ 'notice-critical' if category == 'error' else 'notice-good' }}" role="{{ 'alert' if category == 'error' else 'status' }}">{{ message }}</p>
+{%- endfor %}
+{%- endset %}
+<div class="page-head">
+  <h1>Inventory</h1>
+  <p class="lede">What each product costs, what it sells for, and how many are on the shelf at {{ store.store_name }}.</p>
+</div>
+
+<form class="filters" method="get" data-autoupdate action="{{ url_for('pages.inventory') }}">
+  {{ store_select(stores, store, all_label=None) }}
+  <label class="field">
+    <span class="field-label">Find a product</span>
+    <input type="search" name="q" value="{{ search }}" maxlength="80" placeholder="Name or barcode" autocomplete="off">
+  </label>
+  {%- if search %}
+  <a class="btn" href="{{ this_page_with(q=None, changed=None) }}">Show all products</a>
+  {%- endif %}
+  <noscript><button class="btn" type="submit">Show</button></noscript>
+</form>
+
+<section class="tiles" aria-label="Stock at {{ store.store_name }}">
+  <div class="tile">
+    <p class="tile-label">Products</p>
+    <p class="tile-value" data-total="products">{{ totals.products|num }}</p>
+    <p class="tile-note">{{ totals.to_restock|num }} at or below the reorder level</p>
+  </div>
+  <div class="tile">
+    <p class="tile-label">Units in stock</p>
+    <p class="tile-value" data-total="units">{{ totals.units|num }}</p>
+  </div>
+  <div class="tile">
+    <p class="tile-label">Stock value at cost</p>
+    <p class="tile-value" data-total="at-cost">{{ totals.at_cost|money }}</p>
+    <p class="tile-note">What it cost to buy</p>
+  </div>
+  <div class="tile">
+    <p class="tile-label">Stock value at price</p>
+    <p class="tile-value" data-total="at-price">{{ totals.at_price|money }}</p>
+    <p class="tile-note">{{ (totals.at_price - totals.at_cost)|money }} profit once it all sells</p>
+  </div>
+</section>
+
+{%- if not changed %}{{ notices }}{% endif %}
+
+<section class="card" aria-labelledby="products-title">
+  <div class="card-head">
+    <h2 id="products-title">Products</h2>
+    <p class="sub">
+      {%- if search %}{{ totals.products|num }} product{{ " matches" if totals.products == 1 else "s match" }} “{{ search }}”; the totals above are for {{ "it" if totals.products == 1 else "them" }}. {% endif -%}
+      To change the stock, type how many, then press + to add them or − to take them away.</p>
+  </div>
+  <div class="table-wrap">
+    <table class="data inventory-table" id="inventory">
+      <thead>
+        <tr>
+          <th scope="col">Product</th>
+          <th scope="col" class="money">Cost</th>
+          <th scope="col" class="money">Price</th>
+          <th scope="col" class="money hide-small">Profit per unit</th>
+          <th scope="col" class="pct">Margin</th>
+          <th scope="col" class="num">In stock</th>
+          <th scope="col" class="num hide-small">Reorder level</th>
+          <th scope="col" class="change-col">Change the stock</th>
+        </tr>
+      </thead>
+      {%- for category, items in report.rows|groupby("category_name") %}
+      <tbody>
+        <tr class="group-row"><th scope="colgroup" colspan="8">{{ category }}</th></tr>
+        {%- for p in items %}
+        <tr data-row id="product-{{ p.product_id }}"{% if p.product_id == changed %} class="is-changed"{% endif %}>
+          <th scope="row"><span class="pname">{{ p.product_name }}</span> <span class="barcode">{{ p.barcode }}</span></th>
+          <td class="money">{{ p.unit_cost|money }}</td>
+          <td class="money">{{ p.unit_price|money }}</td>
+          <td class="money hide-small">{{ p.unit_profit|money }}</td>
+          <td class="pct">{{ p.margin_pct|pct }}</td>
+          <td class="num stock-cell">{{ stock_flag(p.in_stock, p.reorder_level) }} <strong>{{ p.in_stock|num }}</strong></td>
+          <td class="num hide-small">{{ p.reorder_level|num }}</td>
+          <td class="change-col">
+            <form method="post" action="{{ url_for('pages.change_stock', product_id=p.product_id) }}" class="stock-change">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <input type="hidden" name="store_id" value="{{ store.store_id }}">
+              {%- if search %}
+              <input type="hidden" name="q" value="{{ search }}">
+              {%- endif %}
+              {#- Enter in the box sends the form with its first button. This one is disabled, so
+                  Enter does nothing: only + and − change the stock, never a stray Enter. #}
+              <button type="submit" disabled hidden></button>
+              <div class="stepper">
+                <button type="submit" class="step" name="change" value="remove" title="Take away"{% if not p.in_stock %} disabled{% endif %}
+                        aria-label="Take away from the stock of {{ p.product_name }}">−</button>
+                <input type="number" name="amount" value="1" min="1" max="{{ max_change }}" step="1" inputmode="numeric" required
+                       aria-label="How many {{ p.product_name }} to add or take away">
+                <button type="submit" class="step" name="change" value="add" data-step="1" title="Add"
+                        aria-label="Add to the stock of {{ p.product_name }}">+</button>
+              </div>
+            </form>
+          </td>
+        </tr>
+        {%- if p.product_id == changed and messages %}
+        <tr class="change-row"><td colspan="8">{{ notices }}</td></tr>
+        {%- endif %}
+        {%- endfor %}
+      </tbody>
+      {%- else %}
+      <tbody>
+        <tr><td class="empty" colspan="8">{% if search %}No product at this store matches “{{ search }}”.{% else %}This store doesn't sell any products yet.{% endif %}</td></tr>
+      </tbody>
+      {%- endfor %}
+    </table>
+  </div>
+</section>
+{% endblock %}

@@ -1,6 +1,6 @@
 # Webpage (Stage 2, optional, extra points)
 
-A Flask + MySQL webpage that runs on localhost: the six staff pages from the [project plan](../docs/project-plan.md), the JSON API behind them, and the **customer app** at `/app`: QuickMart's shop for customers, on a phone or a laptop (see [Customer app](#customer-app)). Two more staff pages, **Online orders** and **Customer service**, are the store's side of the app.
+A Flask + MySQL webpage that runs on localhost: the six staff pages from the [project plan](../docs/project-plan.md), the JSON API behind them, and the **customer app** at `/app`: QuickMart's shop for customers, on a phone or a laptop (see [Customer app](#customer-app)). Two more staff pages, **Online orders** and **Customer service**, are the store's side of the app, and **Inventory** shows each product's cost, price and stock, and changes the stock.
 
 The pages don't show their SQL. Every query and transaction they run is in [docs/webapp-sql.md](../docs/webapp-sql.md), screen by screen, ready to paste into MySQL Workbench. After changing a query, run `python sql_doc.py` in this folder to write it again.
 
@@ -9,7 +9,8 @@ The plan says to build on the 11/24 tutorial template. That template isn't in th
 | File | What it does |
 |---|---|
 | `app.py` | The Flask app: the JSON API under `/api`, error pages, and the `reset-db` command |
-| `pages.py` | The six staff page routes, and the number formats (NT$1,234 · 69.7%) |
+| `pages.py` | The six staff page routes and Inventory, and the number formats (NT$1,234 · 69.7%) |
+| `stock.py` | Inventory's **+** and **−**: adds to or takes away from one product's stock in one transaction, never below 0 |
 | `service.py` | The staff side of the customer app: the **Online orders** and **Customer service** pages |
 | `customer.py` | The customer app under `/app`: shop, cart, checkout, orders, chat, logging in and signing up |
 | `membership.py` | Joining as a member, and the member's screens: card, receipts, *Your shopping* |
@@ -25,7 +26,7 @@ The plan says to build on the 11/24 tutorial template. That template isn't in th
 | `checkout.py` | The checkout transaction: saves the sale and lowers the stock together, or does nothing |
 | `params.py` | Reads and checks the URL parameters (dates, store, limits) |
 | `db.py` | Reads `.env`, opens the MySQL connection, runs a query and keeps the SQL it ran (for the API and the SQL doc) |
-| `tests/` | 276 tests of the pages, the API, the checkout and the customer app. They use a separate `quickmart_test` database, so your own data is never touched |
+| `tests/` | 342 tests of the pages, the API, the checkout, Inventory and the customer app. They use a separate `quickmart_test` database, so your own data is never touched |
 
 ## Setup
 
@@ -75,6 +76,7 @@ python -m pytest
 | Dashboard | `/` | Checkouts, units, revenue and profit for one day; revenue by hour; sales per store | dashboard | day, store |
 | Checkout | `/checkout` | The point of sale: scan products (or press **+**), pick the cashier, the member (or scan their member card) and payment, then **Complete sale** | INSERT + UPDATE | store |
 | Restock alerts | `/restock` | Products at or below their reorder level, with the supplier to call; slow-moving stock | Q1, Q8 | store, as of |
+| Inventory | `/inventory` | Each product's cost, price, profit per unit, margin and stock; the stock's value at cost and at price. **−** and **+** take stock away or add it | inventory + UPDATE | store, find a product |
 | Reports | `/reports` | Profit by category; best-selling category in each time of day; employee ranking | Q3, Q2, Q7 | store, dates |
 | Bought together | `/bought-together` | Product pairs bought in the same checkout most often | Q4 | dates, at least, top |
 | Suppliers & members | `/suppliers-members` | Late and short deliveries per supplier; top members | Q5, Q6 | dates, top (members) |
@@ -88,6 +90,16 @@ On **Restock alerts**, each product gets a flag for how urgent it is: a red circ
 The filters are in the URL (`/restock?store_id=3`), so a filtered page can be bookmarked or reloaded. The chart also works with the keyboard: Tab to it, then use the arrow keys.
 
 Online orders and Customer service update themselves every few seconds, so a new order or message from a phone appears without reloading.
+
+### Inventory
+
+One store at a time (the first one until you choose another). Each row has a box with **1** in it between **−** and **+**: type how many, then press **+** to add them to the stock (a delivery came in, a recount found more) or **−** to take them away (broken, expired, a recount found fewer). The page opens again at that row with what changed, such as *Added 24 Green Tea 600ml: 32 → 56 in stock*, and says when the product goes onto or off Restock alerts.
+
+- **One transaction** (`stock.py`): it locks the product's `Store_Stock` row (`SELECT ... FOR UPDATE`), checks, and changes `quantity`. A checkout of the same product at the same moment waits for it, so neither change is lost.
+- **Never below 0.** Taking away more than is left is refused (*Only 32 Green Tea 600ml in stock, so 33 can't be taken away. Nothing changed.*), and **−** is greyed out at 0. One press adds or takes away at most 1,000.
+- **Enter does nothing** in the box: only **+** and **−** change the stock, so a stray Enter can't.
+- **No history.** The schema has no table for these changes, so the page shows the stock as it is now, not who changed it or why. Logging them would need a new table (a change to `schema.sql` for the whole team).
+- The totals at the top (products, units, the stock's value at cost and at price) follow the search: with *tea* in **Find a product**, they are the totals of the teas.
 
 ## Demo
 
@@ -229,6 +241,7 @@ All parameters are optional. Dates look like `2026-11-30`; `start` and `end` are
 | | `GET /api/stores/<id>/employees` | | cashiers first |
 | | `GET /api/stores/<id>/products` | | with price and stock |
 | | `GET /api/members` | | `q`: search by name or phone |
+| Inventory | `GET /api/stores/<id>/inventory` | inventory | `q`: part of a name or a barcode |
 | | `GET /api/payment-methods` | | |
 | | `POST /api/checkout` | INSERT + UPDATE | see below |
 | Restock alerts | `GET /api/reports/restock-alerts` | Q1 | `store_id`, `as_of` (today) |
